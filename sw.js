@@ -1,5 +1,5 @@
-/* TASKOO service worker — offline app shell (v9.3.0). Google Sheets / Drive calls always go to the network. */
-const CACHE = 'taskoo-v9.3.0';
+/* TASKOO service worker — offline app shell (v9.3.1). Google Sheets / Drive calls always go to the network. */
+const CACHE = 'taskoo-v9.3.1';
 const SHELL = ['./', './index.html', './version.js', './ext-core.js', './ext-sync.js', './ext-ui.js', './ext-plus.js',
   './ext-chat.js', './ext-mom.js', './ext-team.js', './ext-desk.js', './ext-update.js', './ext-fixes.js', './ext-report.js', './ext-dept.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

@@ -533,6 +533,21 @@
     const n = uploads.length; uploads = uploads.filter(u => !hit(u)); if (uploads.length !== n) saveUploads();
     for (let i = memoryOnly.length - 1; i >= 0; i--) if (hit(memoryOnly[i])) memoryOnly.splice(i, 1);
   };
+  /** v9.3.1: drops every task file still waiting for upload (user chose "Cancel upload & Exit"). Backups/audits stay queued. */
+  window.cancelTaskUploads = () => {
+    const isTaskFile = u => u.target && (u.target.kind === 'attachment' || u.target.kind === 'proof');
+    const ids = uploads.concat(memoryOnly).filter(isTaskFile).map(u => u.target.id);
+    uploads = uploads.filter(u => !isTaskFile(u)); saveUploads();
+    for (let i = memoryOnly.length - 1; i >= 0; i--) if (isTaskFile(memoryOnly[i])) memoryOnly.splice(i, 1);
+    const gone = (appData.attachments || []).filter(a => ids.includes(a.id) && !a.driveFileId);
+    if (gone.length) {
+      appData.attachments = appData.attachments.filter(a => !gone.includes(a));
+      gone.forEach(a => { const t = appData.tasks.find(x => x.TASK_ID === a.taskId); if (t && typeof addTaskHistory === 'function') addTaskHistory(t, 'DELETED', 'Upload cancelled: ' + (a.title || a.name || 'file'), {}); });
+      if (typeof addLog === 'function') addLog('DELETED', 'Upload cancelled: ' + gone.length + ' file(s)');
+      window.saveData();
+    }
+    return gone.length;
+  };
   window.pendingUploadOf = attId => uploads.concat(memoryOnly).find(u => u.target && u.target.id === attId) || null;
   function queueUpload(item) {
     item.id = item.id || 'UP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

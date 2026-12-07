@@ -2434,19 +2434,32 @@
     if (act === 'close-modal' && !document.querySelector('#modal-root [data-panel="files"]')) return;
     if (act === 'go-screen' && state.screen !== 'details' && state.screen !== 'add-task') return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const rem = window.pendingUploadCount ? window.pendingUploadCount() : 1;
-    openConfirm(
-      '⏳ File Upload Chal Raha Hai (' + rem + ' remaining)',
-      'Please wait! Jab tak files Google Drive par upload complete na ho, task se bahar na niklein warna upload interrupt ho sakta hai.',
-      'Wait & Stay',
-      () => { if (window.processUploads) window.processUploads(); }
-    );
+    uploadGuard(() => { window.__allowLeaveDuringUpload = true; try { btn.click(); } finally { window.__allowLeaveDuringUpload = false; } });
   }, true);
+  /* v9.3.1: upload-in-progress dialog: Wait & Stay / Exit (upload continues) / Cancel upload & Exit */
+  function uploadGuard(leave) {
+    const rem = window.pendingUploadCount ? window.pendingUploadCount() : 1;
+    openModal('⏳ File Upload Chal Raha Hai (' + rem + ' remaining)', `<div class="stack-sm">
+      <div class="hint" style="font-size:13px;">Files Google Drive par upload ho rahi hain. Ruk jaayein, ya bahar niklein — upload background mein chalta rahega — ya upload cancel karke bahar niklein.</div>
+      <div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" class="btn btn-ghost" data-up-guard="cancel" style="color:#f87171;">✕ Cancel upload &amp; Exit</button>
+        <button type="button" class="btn btn-ghost" data-up-guard="leave">↩ Exit</button>
+        <button type="button" class="btn btn-primary" data-up-guard="stay">⏳ Wait &amp; Stay</button>
+      </div></div>`);
+    const box = document.getElementById('modal-root');
+    box.querySelectorAll('[data-up-guard]').forEach(b => b.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const k = b.dataset.upGuard; closeModal();
+      if (k === 'stay') { if (window.processUploads) window.processUploads(); return; }
+      if (k === 'cancel') { const n = window.cancelTaskUploads ? window.cancelTaskUploads() : 0; showToast(n ? n + ' file upload cancelled' : 'Upload cancelled', 'info'); }
+      else showToast('Upload background mein chal raha hai', 'info');
+      leave();
+    }));
+  }
 
   window.__onBack = function () {
     if (!window.__allowLeaveDuringUpload && window.isUploadingNow && window.isUploadingNow() && (state.screen === 'details' || state.screen === 'add-task' || document.querySelector('#modal-root [data-panel="files"]'))) {
-      const rem = window.pendingUploadCount ? window.pendingUploadCount() : 1;
-      openConfirm('⏳ File Upload Chal Raha Hai (' + rem + ' remaining)', 'Please wait! Jab tak files Google Drive par upload complete na ho, task se bahar na niklein.', 'Wait & Stay', () => { if (window.processUploads) window.processUploads(); });
+      uploadGuard(() => { window.__allowLeaveDuringUpload = true; try { window.__onBack(); } finally { window.__allowLeaveDuringUpload = false; } });
       return true;
     }
     if (document.querySelector('#modal-root .modal-box')) { closeModal(); return true; }

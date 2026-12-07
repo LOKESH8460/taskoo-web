@@ -88,6 +88,26 @@
   .mom-pt .grid-2{gap:6px}
   .mom-sr{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;background:var(--accent);color:#fff;font-size:11px;font-weight:800}
   @media print{#print-area .mom-doc{min-width:0;padding:0}}
+  /* v9.3.1 minimal editor + points table */
+  .mom-chips label:has(input:checked){background:var(--accent);border-color:var(--accent);color:#fff}
+  .mom-chips label input{display:none}
+  .mom-min .input,.mom-min .select{padding:7px 9px;font-size:12.5px}
+  .mom-min details>summary{cursor:pointer;font-size:12px;color:var(--text-muted);list-style:none;padding:4px 0}
+  .mom-min details>summary::-webkit-details-marker{display:none}
+  .mom-tw{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+  .mom-tbl{width:100%;min-width:880px;border-collapse:collapse;font-size:12px}
+  .mom-tbl th{background:var(--bg-input);color:var(--text-muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:7px 6px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+  .mom-tbl td{border-bottom:1px solid var(--border);padding:3px 4px;vertical-align:top}
+  .mom-tbl tr:last-child td{border-bottom:0}
+  .mom-tbl td.sr{width:34px;text-align:center;font-weight:800;color:var(--text-muted);padding-top:9px}
+  .mom-tbl input,.mom-tbl select,.mom-tbl textarea{width:100%;background:transparent;border:1px solid transparent;border-radius:6px;color:inherit;font:inherit;padding:5px 6px;box-sizing:border-box}
+  .mom-tbl input:focus,.mom-tbl select:focus,.mom-tbl textarea:focus{border-color:var(--accent);background:var(--bg-input);outline:0}
+  .mom-tbl select{appearance:auto}
+  .mom-tbl select option{background:var(--bg-card,#1e293b);color:var(--text,#e2e8f0)}
+  .mom-tbl textarea{resize:vertical;min-height:30px;field-sizing:content}
+  .mom-tbl .x{background:none;border:0;color:var(--text-muted);cursor:pointer;font-size:14px;padding:6px}
+  .mom-tbl .x:hover{color:var(--red,#ef4444)}
+  .mom-addrow{width:100%;justify-content:center;border-style:dashed !important}
   `;
   document.head.appendChild(css);
 
@@ -244,58 +264,62 @@
   function chipsHtml(kind, d) {
     const sel = new Set((d[kind] || []).map(lc));
     return `<div class="mom-chips">${activeUsers().map(n => `<label><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${sel.has(lc(n)) ? 'checked' : ''}/>${E(n)}</label>`).join('') || '<span class="hint">No users</span>'}</div>
-      <input class="input" data-mf="${kind}Other" value="${E(d[kind + 'Other'] || '')}" placeholder="Other names (comma separated)" style="margin-top:5px;padding:6px 8px;font-size:12px;"/>`;
+      <input class="input" data-mf="${kind}Other" value="${E(d[kind + 'Other'] || '')}" placeholder="+ Other names (comma separated)" style="margin-top:4px;padding:5px 8px;font-size:11.5px;"/>`;
   }
-  function pointHtml(p, i) {
+  function pointRow(p, i) {
     const t = p.taskId && appData.tasks.find(x => x.TASK_ID === p.taskId);
-    return `<div class="card mom-pt stack-sm" data-mpt="${i}">
-      <div class="row-between"><span class="row" style="gap:6px;"><span class="mom-sr">${i + 1}</span>${t ? `<span class="badge badge-blue">✅ ${E(t.TASK_)}</span>` : ''}</span>
-        <button type="button" class="btn btn-ghost" data-action="mom-del-point" data-idx="${i}" style="padding:2px 8px;font-size:11px;color:var(--red);">✕ Remove</button></div>
-      <div class="grid-2">
-        <div><label class="label">Date &amp; time</label><input type="datetime-local" step="1" class="input" data-mp="${i}" data-mk="at" value="${E(p.at || '')}"/></div>
-        <div><label class="label">Topic</label><input class="input" list="mom-topics" data-mp="${i}" data-mk="topic" value="${E(p.topic || '')}" placeholder="e.g. MILL PENDING"/></div>
-      </div>
-      <div><label class="label">Discuss</label><textarea class="textarea" rows="2" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea></div>
-      <div class="grid-2">
-        <div><label class="label">Concern person</label><input class="input" list="mom-people" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who will do it"/></div>
-        <div><label class="label">Type</label><select class="select" data-mp="${i}" data-mk="type">${TYPES.map(x => `<option ${p.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-      </div>
-      <div><label class="label">Time line</label><input type="date" class="input" data-mp="${i}" data-mk="timeline" value="${E(p.timeline || '')}"/></div>
-    </div>`;
+    const tm = (String(p.at || '').split('T')[1] || '').slice(0, 5);
+    return `<tr data-mpt="${i}">
+      <td class="sr">${i + 1}</td>
+      <td style="width:96px;"><input type="time" data-mp="${i}" data-mk="atTime" value="${E(tm)}"/></td>
+      <td style="width:120px;"><input list="mom-topics" data-mp="${i}" data-mk="topic" value="${E(p.topic || '')}" placeholder="Topic"/></td>
+      <td><textarea rows="1" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea>${t ? `<span class="badge badge-blue" style="margin:2px 6px;">✅ ${E(t.TASK_)}</span>` : ''}</td>
+      <td style="width:120px;"><input list="mom-people" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who"/></td>
+      <td style="width:100px;"><select data-mp="${i}" data-mk="type">${TYPES.map(x => `<option ${p.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+      <td style="width:128px;"><input type="date" data-mp="${i}" data-mk="timeline" value="${E(p.timeline || '')}"/></td>
+      <td style="width:30px;"><button type="button" class="x" data-action="mom-del-point" data-idx="${i}" title="Remove point ${i + 1}">✕</button></td>
+    </tr>`;
   }
   function renderEditor(d) {
     const topics = [...new Set(appData.mom.flatMap(m => (m.points || []).map(p => p.topic)).filter(Boolean))].slice(0, 60);
     const depts = [...new Set(appData.mom.map(m => m.department).filter(Boolean).concat(window.allGroups ? window.allGroups() : []))];
-    return `<form id="mom-form" class="stack" data-mom-form autocomplete="off">
-      <div class="card row-between" style="gap:6px;">
+    const pts = d.points || [];
+    const dur = duration(d.start, d.close);
+    const extra = [d.segment, d.department, d.leadBy && 'Lead: ' + d.leadBy, d.status].filter(Boolean).join(' · ');
+    return `<form id="mom-form" class="stack mom-min" data-mom-form autocomplete="off">
+      <div class="card row-between" style="gap:6px;padding:8px 10px;">
         <button type="button" class="btn btn-ghost" data-action="mom-cancel" style="padding:5px 10px;font-size:12px;">‹ Cancel</button>
-        <b>${d.id ? '✏ Edit ' + E(d.code) : '📝 New MoM'}</b>
+        <b style="font-size:13.5px;">${d.id ? 'Edit ' + E(d.code) : '📝 New MoM'} <span class="hint" style="font-weight:400;">${d.id ? '' : E(nextCode().code)}</span></b>
         <button type="submit" class="btn btn-primary" style="padding:6px 14px;">💾 Save</button>
       </div>
       <div class="card stack-sm">
-        <b style="font-size:13px;">🗓 Meeting</b>
-        <div class="grid-2" style="gap:8px;">
-          <div><label class="label">Meeting ID</label><input class="input" value="${E(d.code || nextCode().code + ' (auto)')}" disabled/></div>
-          <div><label class="label">Date *</label><input type="date" class="input" data-mf="date" value="${E(d.date || '')}" required/></div>
-          <div><label class="label">Start time</label><div class="row" style="gap:4px;"><input type="time" step="1" class="input" data-mf="start" value="${E(d.start || '')}"/><button type="button" class="btn btn-ghost" data-action="mom-now" data-k="start" style="padding:5px 8px;font-size:11px;" title="Start now">▶ Now</button></div></div>
-          <div><label class="label">Closing time</label><div class="row" style="gap:4px;"><input type="time" step="1" class="input" data-mf="close" value="${E(d.close || '')}"/><button type="button" class="btn btn-ghost" data-action="mom-now" data-k="close" style="padding:5px 8px;font-size:11px;" title="End now">⏹ Now</button></div></div>
-          <div><label class="label">Duration</label><input class="input" id="mom-dur" value="${E(duration(d.start, d.close))}" disabled/></div>
-          <div><label class="label">Status</label><select class="select" data-mf="status">${STATUSES.map(s => `<option ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-          <div><label class="label">Segment</label><select class="select" data-mf="segment"><option value="">—</option>${segOptions().map(s => `<option ${d.segment === s ? 'selected' : ''}>${E(s)}</option>`).join('')}</select></div>
-          <div><label class="label">Department</label><input class="input" list="mom-depts" data-mf="department" value="${E(d.department || '')}" placeholder="e.g. MILL-FOLLOW"/></div>
-          <div><label class="label">Lead by</label><input class="input" list="mom-people" data-mf="leadBy" value="${E(d.leadBy || '')}"/></div>
-          <div><label class="label">PR (next review)</label><input type="datetime-local" step="1" class="input" data-mf="pr" value="${E(d.pr || '')}"/></div>
+        <input class="input" data-mf="agenda" maxlength="400" value="${E(d.agenda || '')}" placeholder="Agenda * — e.g. MONTHLY GENERAL MEETING" required style="font-size:14px;font-weight:600;"/>
+        <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;">
+          <input type="date" class="input" data-mf="date" value="${E(d.date || '')}" required style="flex:1 1 130px;"/>
+          <div class="row" style="gap:3px;flex:1 1 150px;"><input type="time" step="1" class="input" data-mf="start" value="${E(d.start || '')}" title="Start time"/><button type="button" class="btn btn-ghost" data-action="mom-now" data-k="start" style="padding:5px 8px;font-size:11px;" title="Start now">▶</button></div>
+          <div class="row" style="gap:3px;flex:1 1 150px;"><input type="time" step="1" class="input" data-mf="close" value="${E(d.close || '')}" title="Closing time"/><button type="button" class="btn btn-ghost" data-action="mom-now" data-k="close" style="padding:5px 8px;font-size:11px;" title="End now">⏹</button></div>
+          <span class="hint" id="mom-dur" style="white-space:nowrap;">${dur ? '⏱ ' + E(dur) : ''}</span>
         </div>
-        <div><label class="label">Agenda *</label><textarea class="textarea" rows="2" data-mf="agenda" maxlength="400" placeholder="e.g. MONTHLY GENERAL MEETING - SEPT" required>${E(d.agenda || '')}</textarea></div>
+        <details ${d.segment || d.department || d.pr ? 'open' : ''}>
+          <summary>⚙ More details${extra ? ' — ' + E(extra) : ''} ▾</summary>
+          <div class="grid-2" style="gap:6px;margin-top:6px;">
+            <div><label class="label">Segment</label><select class="select" data-mf="segment"><option value="">—</option>${segOptions().map(s => `<option ${d.segment === s ? 'selected' : ''}>${E(s)}</option>`).join('')}</select></div>
+            <div><label class="label">Department</label><input class="input" list="mom-depts" data-mf="department" value="${E(d.department || '')}"/></div>
+            <div><label class="label">Lead by</label><input class="input" list="mom-people" data-mf="leadBy" value="${E(d.leadBy || '')}"/></div>
+            <div><label class="label">Status</label><select class="select" data-mf="status">${STATUSES.map(s => `<option ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+            <div class="col-span-full"><label class="label">PR (next review)</label><input type="datetime-local" step="1" class="input" data-mf="pr" value="${E(d.pr || '')}"/></div>
+          </div>
+        </details>
       </div>
-      <div class="card stack-sm"><b style="font-size:13px;">🎯 Regarding person</b>${chipsHtml('regarding', d)}</div>
-      <div class="card stack-sm"><b style="font-size:13px;">👥 Attended persons</b>${chipsHtml('attendees', d)}</div>
       <div class="card stack-sm">
-        <div class="row-between"><b style="font-size:13px;">💬 Discussion points (${(d.points || []).length})</b><button type="button" class="btn btn-primary" data-action="mom-add-point" style="padding:5px 10px;font-size:11.5px;">＋ Add point</button></div>
-        ${(d.points || []).map(pointHtml).join('') || '<div class="hint" style="text-align:center;padding:10px;">No points yet — tap ＋ Add point during the meeting.</div>'}
-        ${(d.points || []).length ? '<button type="button" class="btn btn-ghost" data-action="mom-add-point" style="width:100%;justify-content:center;">＋ Add another point</button>' : ''}
+        <b style="font-size:12.5px;">👥 Attended</b>${chipsHtml('attendees', d)}
+        <b style="font-size:12.5px;margin-top:4px;">🎯 Regarding</b>${chipsHtml('regarding', d)}
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;">💾 Save MoM</button>
+      <div class="card stack-sm">
+        <div class="row-between"><b style="font-size:13px;">💬 Points (${pts.length})</b><span class="hint">Enter = next point</span></div>
+        ${pts.length ? `<div class="mom-tw"><table class="mom-tbl"><thead><tr><th>#</th><th>Time</th><th>Topic</th><th style="min-width:260px;">Discuss</th><th>Concern</th><th>Type</th><th>Time line</th><th></th></tr></thead><tbody>${pts.map(pointRow).join('')}</tbody></table></div>` : ''}
+        <button type="button" class="btn btn-ghost mom-addrow" data-action="mom-add-point">＋ Add point ${pts.length + 1}</button>
+      </div>
       <datalist id="mom-people">${activeUsers().map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="mom-topics">${topics.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="mom-depts">${depts.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -373,15 +397,23 @@
   function syncDraftFromDom() {
     const d = state.momDraft; const f = document.getElementById('mom-form'); if (!d || !f) return;
     f.querySelectorAll('[data-mf]').forEach(el => { d[el.dataset.mf] = el.value; });
-    f.querySelectorAll('[data-mp]').forEach(el => { const p = d.points[+el.dataset.mp]; if (p) p[el.dataset.mk] = el.value; });
+    f.querySelectorAll('[data-mp]').forEach(el => { const p = d.points[+el.dataset.mp]; if (!p) return; if (el.dataset.mk === 'atTime') p.at = (d.date || nowParts().ymd) + 'T' + (el.value.length === 5 ? el.value + ':00' : (el.value || '00:00:00')); else p[el.dataset.mk] = el.value; });
     ['regarding', 'attendees'].forEach(k => { d[k] = [...f.querySelectorAll(`[data-mchip="${k}"]:checked`)].map(x => x.value); });
   }
   function onEdit(e) {
     if (!state.momDraft || !e.target.closest || !e.target.closest('[data-mom-form]')) return;
     syncDraftFromDom();
-    if (e.target.dataset.mf === 'start' || e.target.dataset.mf === 'close') { const o = document.getElementById('mom-dur'); if (o) o.value = duration(state.momDraft.start, state.momDraft.close); }
+    if (e.target.dataset.mf === 'start' || e.target.dataset.mf === 'close') { const o = document.getElementById('mom-dur'); if (o) { const v = duration(state.momDraft.start, state.momDraft.close); o.textContent = v ? '⏱ ' + v : ''; } }
   }
   document.addEventListener('input', onEdit, true);
+  // v9.3.1: Enter in a point field (not Shift+Enter in Discuss) adds the next point instead of saving the form
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !state.momDraft || !e.target.closest) return;
+    const f = e.target.closest('[data-mom-form]'); if (!f) return;
+    if (e.target.tagName === 'TEXTAREA' && e.target.dataset.mk !== 'discuss') return;
+    e.preventDefault();
+    if (e.target.dataset.mp !== undefined) { const b = f.querySelector('[data-action="mom-add-point"]'); if (b) b.click(); }
+  }, true);
   document.addEventListener('change', onEdit, true);
   document.addEventListener('input', e => {
     if (e.target.id !== 'mom-search') return;
