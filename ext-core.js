@@ -126,6 +126,9 @@
     return out;
   }
   function hashPassword(username, password) { return sha256('ambika:' + String(username).toLowerCase() + ':' + String(password)); }
+  /** v9.3.0: name the password hash was made with (stays the old username after a username rename) */
+  function pwName(u) { return (u && (u.pwName || u.username)) || ''; }
+  window.pwName = pwName;
   window.sha256 = sha256; window.hashPassword = hashPassword;
   function quickHash(str) { // fast non-crypto hash for change detection
     let h = 2166136261;
@@ -756,7 +759,7 @@
   /* ---------------------------------------------------------------------------
      11. SESSION: start at login unless a user is remembered on this device
      --------------------------------------------------------------------------- */
-  const remembered = local.session && appData.users.find(u => u.id === local.session.userId && !u.disabled && u.passHash !== hashPassword(u.username, '1234'));
+  const remembered = local.session && appData.users.find(u => u.id === local.session.userId && !u.disabled && u.passHash !== hashPassword(pwName(u), '1234'));
   if (remembered) { state.currentUserId = remembered.id; state.screen = 'myday'; }
   else { state.screen = 'login'; }
   if (NATIVE) { state.viewMode = 'apk'; document.documentElement.classList.add('native'); }

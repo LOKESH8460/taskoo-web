@@ -1139,7 +1139,7 @@
       if (a > 0 && b > a) h = h.slice(0, a) + h.slice(b);
     }
     if (admin) {
-      const weak = appData.users.filter(x => !x.disabled && x.passHash === hashPassword(x.username, '1234'));
+      const weak = appData.users.filter(x => !x.disabled && x.passHash === hashPassword(pwName(x), '1234'));
       if (weak.length) h = `<div class="card" style="border-color:var(--red);background:rgba(239,68,68,.08);"><b style="color:var(--red);">⚠ ${weak.length} user${weak.length > 1 ? 's' : ''} still use the default password 1234</b><div class="hint">${weak.map(x => E(x.fullName)).join(', ')} · reset their passwords below before going live.</div></div>` + h;
     }
     const groups = allGroups();
@@ -1899,7 +1899,7 @@
       const name = String(fd.get('username') || '').trim().toLowerCase();
       const pass = String(fd.get('password') || '');
       const u = appData.users.find(x => x.username.toLowerCase() === name);
-      if (!u || u.disabled || u.passHash !== hashPassword(u.username, pass)) { showToast('Invalid username or password.', 'error'); return; }
+      if (!u || u.disabled || u.passHash !== hashPassword(pwName(u), pass)) { showToast('Invalid username or password.', 'error'); return; }
       // v9.0.3: default / weak password must be changed before the user can sign in
       if (isWeakPassword(pass)) {
         openModal('🔑 Set a new password', `
@@ -1924,7 +1924,7 @@
       const fd = new FormData(form); const next = String(fd.get('next') || ''); const conf = String(fd.get('confirm') || '');
       if (next !== conf) { showToast('Passwords do not match.', 'error'); return; }
       if (isWeakPassword(next)) { showToast('Choose a stronger password (min. 6 characters, not 1234/123456/password).', 'error'); return; }
-      u.passHash = hashPassword(u.username, next);
+      u.passHash = hashPassword(u.username, next); delete u.pwName;
       addLog('SETTINGS', `${u.fullName} set a new password (default password replaced)`); saveData();
       closeModal(); completeLogin(u);
       return;
@@ -2013,17 +2013,17 @@
     if (id === 'reset-pass-form') {
       stop(e); if (!isFullAccess()) return;
       const u = appData.users.find(x => x.id === form.dataset.uid); if (!u) return;
-      u.passHash = hashPassword(u.username, String(new FormData(form).get('next') || ''));
+      u.passHash = hashPassword(u.username, String(new FormData(form).get('next') || '')); delete u.pwName;
       addLog('SETTINGS', `Password reset for ${u.fullName}`); closeModal(); showToast('Password updated', 'success'); return;
     }
 
     if (id === 'change-pass-form') {
       stop(e);
       const fd = new FormData(form); const u = me();
-      if (u.passHash !== hashPassword(u.username, String(fd.get('current') || ''))) { showToast('Current password is wrong.', 'error'); return; }
+      if (u.passHash !== hashPassword(pwName(u), String(fd.get('current') || ''))) { showToast('Current password is wrong.', 'error'); return; }
       if (fd.get('next') !== fd.get('confirm')) { showToast('Passwords do not match.', 'error'); return; }
       if (isWeakPassword(fd.get('next'))) { showToast('Choose a stronger password (min. 6 characters, not 1234/123456/password).', 'error'); return; }
-      u.passHash = hashPassword(u.username, String(fd.get('next')));
+      u.passHash = hashPassword(u.username, String(fd.get('next'))); delete u.pwName;
       addLog('SETTINGS', `${u.fullName} changed password`); form.reset(); showToast('Password changed ✓', 'success'); return;
     }
 

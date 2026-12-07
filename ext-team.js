@@ -291,7 +291,8 @@
     const users = g === 'ALL' ? appData.users.filter(u => !u.disabled && (isFullAccess(uMe) || memberGroups(u).some(x => myGrps.includes(x)))) : membersOf(g);
     const teams = g === 'ALL' ? myGrps : [g];
     const opt = (n, sub, team) => `<label class="ma-opt ${chosen.includes(n) ? 'on' : ''}"><input type="checkbox" data-ma value="${E(n)}" ${chosen.includes(n) ? 'checked' : ''}/><span class="ma-av ${team ? 'team' : ''}">${team ? '👥' : E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="ma-nm">${E(n)}<small>${E(sub)}</small></span><span class="ma-ck">✓</span></label>`;
-    const rows = teams.map(x => teamName(x)).filter(n => !q || n.toLowerCase().includes(q)).map(n => opt(n, 'Whole team · ' + membersOf(n.replace(/ Team$/, '')).length + ' users', true))
+    void teams; // v9.3.0: no "whole team" rows — people only (an old "X Team" pick still shows below so it can be removed)
+    const rows = []
       .concat(users.filter(u => !q || (u.fullName + ' ' + roleName(u)).toLowerCase().includes(q)).map(u => opt(u.fullName, roleName(u) + ' · ' + (memberGroups(u).join(', ') || '-'), false)));
     // people already chosen from another group stay visible so they can be removed
     chosen.filter(n => !rows.some(r => r.indexOf('value="' + E(n) + '"') >= 0) && (!q || n.toLowerCase().includes(q))).forEach(n => rows.push(opt(n, 'other group', / Team$/.test(n))));
@@ -699,7 +700,7 @@
   const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444', '#06B6D4', '#EC4899', '#84CC16'];
   const colorOf = s => { let h = 0; String(s).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return COLORS[h % COLORS.length]; };
   const ini = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const weakPw = u => u.passHash === hashPassword(u.username, '1234');
+  const weakPw = u => u.passHash === hashPassword(pwName(u), '1234');
   const devsOf = u => (appData.devices || []).filter(d => d.userId === u.id).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   function lastSeen(u) {
     const ls = Math.max(0, ...devsOf(u).map(d => Number(d.lastSeen) || 0));
@@ -858,7 +859,7 @@
         <div class="row-between"><div class="label" style="margin:0;">📇 Contact</div>${(edit || u.id === me().id) ? `<span class="row" style="gap:5px;"><label class="btn btn-ghost" style="padding:3px 9px;font-size:11px;cursor:pointer;">📷 ${u.avatar ? 'Change' : 'Add'} photo<input type="file" data-avatar-uid="${E(u.id)}" accept="image/*" style="display:none;"/></label>${u.avatar ? `<button type="button" class="btn btn-ghost" data-action="avatar-remove" data-id="${E(u.id)}" style="padding:3px 7px;font-size:11px;">✕</button>` : ''}</span>` : ''}</div>
         <div class="grid-2"><div><label class="label">Email</label><input class="input" type="email" data-user-field="email" data-uid="${E(u.id)}" value="${E(u.email || '')}" placeholder="name@company.com" ${ro}/></div>
         <div><label class="label">Mobile no. (WhatsApp)</label><input class="input" type="tel" data-user-field="mobile" data-uid="${E(u.id)}" value="${E(u.mobile || '')}" placeholder="10-digit mobile" ${ro}/></div></div>
-        <div><label class="label">Username</label><input class="input" value="@${E(u.username)}" disabled/></div>
+        <div><label class="label">Username</label><div class="row" style="gap:6px;"><input class="input" value="@${E(u.username)}" disabled style="flex:1;"/>${edit && (u.role !== 'Developer' || isDev()) ? `<button type="button" class="btn btn-ghost" data-action="tm-rename-user" data-id="${E(u.id)}" style="padding:6px 10px;font-size:11.5px;white-space:nowrap;">✏ Rename</button>` : ''}</div></div>
         <div><label class="label">🧩 Segments (Multi-Select · ${userSegments(u).length} selected)</label>${multiGroupPickerHtml(userSegments(u), { kind: 'seg', uid: u.id, disabled: !edit })}</div>
         <div><label class="label">🏷 Groups ${userSegments(u).length ? 'of ' + E(userSegments(u).join(', ')) : ''} (Multi-Select · ${memberGroups(u).length} selected)</label>${groupPickerForSegments(userSegments(u), memberGroups(u), { uid: u.id, disabled: !edit })}
         ${memberGroups(u).some(g => !groupsForSegments(userSegments(u)).includes(g)) ? `<div class="hint" style="color:var(--amber,#F59E0B);margin-top:3px;">⚠ ${E(memberGroups(u).filter(g => !groupsForSegments(userSegments(u)).includes(g)).join(', '))} is not in the selected segment(s).</div>` : ''}</div>
@@ -1083,6 +1084,17 @@
         return;
       }
       case 'tm-group-open': stopEv(e); state.tmGroupOpen = state.tmGroupOpen === val ? null : val; render(); return;
+      case 'tm-rename-user': {
+        stopEv(e); if (!admin()) return;
+        const u = userById(id); if (!u || (u.role === 'Developer' && !isDev())) return;
+        openModal('✏ Rename username · ' + u.fullName, `<form id="tm-rename-user-form" data-uid="${E(u.id)}" class="stack-sm">
+          <div class="hint">Current username: <b>@${E(u.username)}</b>. The user signs in with the new username and the <b>same password</b>. Tasks, chats and history are not affected.</div>
+          <input name="username" class="input" required maxlength="24" value="${E(u.username)}" autocomplete="off" pattern="[A-Za-z0-9._\-]{3,24}" title="3–24 letters, numbers, . _ -"/>
+          <div class="hint">3–24 characters: letters, numbers, dot, underscore or dash. Saved in small letters.</div>
+          <div class="row" style="justify-content:flex-end;gap:6px;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">✓ Rename</button></div>
+        </form>`);
+        return;
+      }
       case 'tm-seg-open': stopEv(e); state.tmSegOpen = state.tmSegOpen === val ? null : val; render(); return;
       case 'tm-seg-users': stopEv(e); state.tmSegUsers = state.tmSegUsers === val ? null : val; render(); return;
       case 'tm-seg-del': {
@@ -1317,6 +1329,20 @@
       addLog('SETTINGS', `Role added: ${name} (like ${base}, edit ${limitLabel(L[name])})`); saveData(); showToast(`Role ${name} added`, 'success'); render(); return;
     }
     if (f.id === 'tm-group-form') { stopEv(e); if (!admin()) return; addGroup(new FormData(f).get('g')); return; }
+    if (f.id === 'tm-rename-user-form') {
+      stopEv(e); if (!admin()) return;
+      const u = userById(f.dataset.uid); if (!u || (u.role === 'Developer' && !isDev())) return;
+      const nu = String(new FormData(f).get('username') || '').trim().toLowerCase();
+      if (!/^[a-z0-9._-]{3,24}$/.test(nu)) return showToast('Username: 3–24 letters, numbers, . _ - only.', 'error');
+      if (nu === u.username.toLowerCase()) return closeModal();
+      if (appData.users.some(x => x.id !== u.id && String(x.username).toLowerCase() === nu)) return showToast('Username @' + nu + ' is already taken.', 'error');
+      const old = u.username;
+      if (!u.pwName) u.pwName = old; // password hash keeps working
+      u.username = nu; u.updatedAt = Date.now();
+      (appData.devices || []).forEach(d => { if (d.userId === u.id || d.username === old) { d.username = nu; d.updatedAt = Date.now(); } });
+      addLog('SETTINGS', `Username renamed: @${old} → @${nu} (${u.fullName})`);
+      saveData(); closeModal(); showToast(`@${old} → @${nu} ✓ — password unchanged`, 'success'); render(); return;
+    }
     if (f.id === 'tm-seg-form') { stopEv(e); if (!admin()) return; addSegment(new FormData(f).get('s')); return; }
     if (f.id === 'tm-seg-rename-form') {
       stopEv(e); if (!admin()) return;
