@@ -1,0 +1,2730 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TASKOO">
+<meta name="theme-color" content="#0B1220">
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TASKOO Task Management</title>
+  <meta name="theme-color" content="#0F172A" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <script src="version.js"></script>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & THEME VARIABLES (Dark Default + Light Toggle)
+       ========================================================================= */
+    :root {
+      --bg-app: #070d19;
+      --bg-base: #0F172A;
+      --bg-card: #1E293B;
+      --bg-card-hover: #263449;
+      --bg-input: #0F172A;
+      --border: #334155;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-dim: #64748B;
+      --primary: #2563EB;
+      --primary-hover: #3B82F6;
+      --emerald: #10B981;
+      --amber: #F59E0B;
+      --red: #EF4444;
+      --purple: #8B5CF6;
+      --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.25);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    [data-theme="light"] {
+      --bg-app: #E2E8F0;
+      --bg-base: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --bg-card-hover: #F8FAFC;
+      --bg-input: #F8FAFC;
+      --border: #CBD5E1;
+      --border-subtle: rgba(15, 23, 42, 0.1);
+      --text-main: #0F172A;
+      --text-muted: #475569;
+      --text-dim: #64748B;
+      --shadow-card: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+      min-height: 100vh;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+    /* =========================================================================
+       2. TOP PREVIEW BAR & LAYOUT SHELL
+       ========================================================================= */
+    .top-preview-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand-group { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563EB, #3B82F6);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 800; font-size: 13px; letter-spacing: 0.5px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+    .brand-title { font-size: 13px; font-weight: 800; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 10px; color: var(--text-muted); }
+
+    .mode-switcher {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--bg-app); border: 1px solid var(--border);
+      padding: 3px; border-radius: 10px;
+    }
+    .mode-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.15s;
+    }
+    .mode-btn:hover { color: var(--text-main); }
+    .mode-btn.active { background: var(--primary); color: #fff; }
+
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    .main-stage {
+      display: flex;
+      justify-content: center;
+      padding: 16px 12px 28px;
+      min-height: calc(100vh - 58px);
+    }
+
+    /* =========================================================================
+       3. ANDROID APK PHONE FRAME & FULL SCREEN SHELL
+       ========================================================================= */
+    .apk-frame {
+      width: 100%;
+      max-width: 410px;
+      height: min(820px, calc(100vh - 96px));
+      min-height: 600px;
+      background: var(--bg-base);
+      border-radius: 34px;
+      border: 8px solid #1E293B;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .apk-statusbar {
+      height: 28px;
+      padding: 0 18px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 700; color: var(--text-muted);
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .apk-notch {
+      width: 68px; height: 12px; border-radius: 99px;
+      background: #020617; border: 1px solid var(--border-subtle);
+    }
+
+    .app-header {
+      height: 54px;
+      padding: 0 14px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-shrink: 0;
+    }
+    .app-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .app-header-title { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      position: relative;
+    }
+
+    /* Full Screen Desktop Shell */
+    .full-shell {
+      width: 100%;
+      max-width: 1240px;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .full-sidebar {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      position: sticky;
+      top: 74px;
+      box-shadow: var(--shadow-card);
+    }
+    .full-content {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      min-height: calc(100vh - 110px);
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-card);
+    }
+    @media (max-width: 860px) {
+      .full-shell { grid-template-columns: 1fr; }
+      .full-sidebar { display: none; }
+    }
+
+    /* Slide-Out Side Tab Drawer (Inside APK Frame) */
+    .drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      z-index: 30;
+      display: flex;
+      animation: fadeIn 0.15s ease-out;
+    }
+    .drawer-panel {
+      width: 78%;
+      max-width: 285px;
+      height: 100%;
+      background: var(--bg-card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
+    }
+    .drawer-profile {
+      padding: 16px 14px;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(15, 23, 42, 0.6));
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 11px;
+    }
+    .avatar-circle {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--primary); color: #fff;
+      font-weight: 800; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .drawer-nav { flex: 1; overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+    .drawer-item {
+      width: 100%; border: none; background: transparent; color: var(--text-muted);
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; text-align: left; transition: all 0.15s;
+    }
+    .drawer-item-left { display: flex; align-items: center; gap: 10px; }
+    .drawer-item:hover { background: var(--bg-card-hover); color: var(--text-main); }
+    .drawer-item.active { background: rgba(37, 99, 235, 0.18); color: #60A5FA; font-weight: 700; }
+    .drawer-footer { padding: 10px; border-top: 1px solid var(--border); }
+
+    /* =========================================================================
+       4. REUSABLE UI COMPONENTS (Cards, Buttons, Inputs, Badges, Toggles)
+       ========================================================================= */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 13px;
+      box-shadow: var(--shadow-card);
+    }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .stack-sm { display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .col-span-full { grid-column: 1 / -1; }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s;
+      color: var(--text-main);
+      background: var(--bg-card);
+    }
+    .btn:disabled, .btn.locked {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-emerald:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #F87171; }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.28); }
+    .btn-ghost { background: var(--bg-input); border-color: var(--border); color: var(--text-main); }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg-card-hover); }
+    .btn-icon {
+      width: 34px; height: 34px; padding: 0; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg-input);
+      color: var(--text-main); display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .btn-icon:hover:not(:disabled) { background: var(--bg-card-hover); }
+
+    .fab {
+      position: sticky;
+      bottom: 8px;
+      float: right;
+      margin-top: 8px;
+      padding: 11px 16px;
+      border-radius: 99px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      border: none;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.45);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 10;
+    }
+    .fab:hover { background: var(--primary-hover); }
+
+    .label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .input, .select, .textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--primary-hover); }
+    .input:disabled, .select:disabled, .textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .search-wrap { position: relative; width: 100%; }
+    .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+    .search-wrap .input { padding-left: 34px; }
+
+    .chip-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      padding: 5px 11px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 99px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.2px;
+      border: 1px solid transparent;
+    }
+    .badge-blue { background: rgba(59, 130, 246, 0.16); color: #60A5FA; border-color: rgba(59, 130, 246, 0.35); }
+    .badge-emerald { background: rgba(16, 185, 129, 0.16); color: #34D399; border-color: rgba(16, 185, 129, 0.35); }
+    .badge-amber { background: rgba(245, 158, 11, 0.16); color: #FBBF24; border-color: rgba(245, 158, 11, 0.35); }
+    .badge-red { background: rgba(239, 68, 68, 0.16); color: #F87171; border-color: rgba(239, 68, 68, 0.35); }
+    .badge-purple { background: rgba(139, 92, 246, 0.16); color: #A78BFA; border-color: rgba(139, 92, 246, 0.35); }
+    .badge-gray { background: rgba(148, 163, 184, 0.14); color: var(--text-muted); border-color: var(--border); }
+
+    /* Progress Bar */
+    .progress-track {
+      width: 100%; height: 7px; border-radius: 99px;
+      background: var(--bg-input); overflow: hidden;
+    }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.25s; }
+
+    /* Toggle Switch */
+    .switch-btn {
+      width: 38px; height: 21px; border-radius: 99px;
+      border: none; padding: 2px; cursor: pointer;
+      display: inline-flex; align-items: center;
+      transition: background 0.18s;
+      background: #334155;
+    }
+    .switch-btn.on { background: var(--emerald); justify-content: flex-end; }
+    .switch-btn.off { background: #334155; justify-content: flex-start; }
+    .switch-knob {
+      width: 17px; height: 17px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Task Card */
+    .task-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .task-card:hover { border-color: var(--primary-hover); }
+    .task-card.status-completed { border-left-color: var(--emerald); }
+    .task-card.status-pending { border-left-color: var(--amber); }
+    .task-card.status-cancel { border-left-color: var(--red); }
+
+    /* Mini Print Slip Preview */
+    .print-slip-box {
+      background: #FFFFFF;
+      color: #0F172A;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 11px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      border: 1px solid #CBD5E1;
+    }
+    .print-slip-box table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .print-slip-box th, .print-slip-box td { border: 1px solid #CBD5E1; padding: 5px 6px; text-align: left; font-size: 10px; }
+    .print-slip-box th { background: #F1F5F9; font-weight: 700; }
+
+    /* Overview 10-Screen Grid */
+    .overview-wrap { width: 100%; max-width: 1160px; }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .overview-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--text-main);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+      transition: all 0.15s;
+    }
+    .overview-card:hover { border-color: var(--primary-hover); transform: translateY(-2px); }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(3px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 14px;
+    }
+    .modal-box {
+      width: 100%; max-width: 440px; max-height: 88vh;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      padding: 13px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 14px; font-weight: 800;
+    }
+    .modal-body { padding: 15px 16px; overflow-y: auto; }
+
+    #toast-root {
+      position: fixed; bottom: 16px; right: 16px; z-index: 80;
+      display: flex; flex-direction: column; gap: 8px; max-width: 320px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      padding: 10px 14px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      animation: slideUp 0.18s ease-out;
+    }
+    .toast-success { background: #064E3B; border-color: #10B981; color: #ECFDF5; }
+    .toast-error { background: #7F1D1D; border-color: #EF4444; color: #FEF2F2; }
+    .toast-info { background: #1E3A8A; border-color: #3B82F6; color: #EFF6FF; }
+
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Print Engine */
+    #print-area { display: none; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      #app-shell, #modal-root, #toast-root { display: none !important; }
+      #print-area { display: block !important; padding: 16px; background: #fff !important; color: #0F172A !important; }
+      #print-area table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+      #print-area th, #print-area td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; font-size: 11px; }
+      #print-area th { background: #F1F5F9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <header id="top-bar" class="top-preview-bar"></header>
+    <main id="main-stage" class="main-stage"></main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+  <div id="print-area"></div>
+
+  <script>
+    /* =========================================================================
+       1. INLINE SVG ICON SET (Zero External Dependencies)
+       ========================================================================= */
+    const ICONS = {
+      menu: '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>',
+      back: '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>',
+      list: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+      chart: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>',
+      logs: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+      paperclip: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>',
+      print: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>',
+      users: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>',
+      settings: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>',
+      lock: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>',
+      plus: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>',
+      search: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>',
+      trash: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>',
+      edit: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>',
+      save: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>',
+      phone: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
+      monitor: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+      grid: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+      sun: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>',
+      moon: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
+      download: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>',
+      refresh: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>',
+      eye: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>',
+      logout: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>',
+      close: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>',
+      up: '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>',
+      down: '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>',
+      external: '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>',
+      timer: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path stroke-linecap="round" d="M12 9v4l2.5 1.5M9 2h6"/></svg>'
+    };
+
+    /* =========================================================================
+       2. CONSTANTS, SIDE MENU TABS & 10-PAGE OVERVIEW METADATA
+       ========================================================================= */
+    const STORAGE_KEY = 'ambika_task_app_v7';
+
+    const ROLE_EDIT_LIMITS = {
+      'User': 5 * 60 * 1000,               // 5 Minutes
+      'HOD': 24 * 60 * 60 * 1000,          // 1 Day
+      'Main Group': 7 * 24 * 60 * 60 * 1000, // 1 Week
+      'Admin': 30 * 24 * 60 * 60 * 1000,   // 1 Month (30 days)
+      'Developer': Infinity                // Anytime
+    };
+
+    const SIDE_TABS = [
+      { id: 'tasks', label: 'Task List', icon: 'list' },
+      { id: 'dashboard', label: 'Dashboard & Reports', icon: 'chart' },
+      { id: 'logs', label: 'Logs', icon: 'logs' },
+      { id: 'attachments', label: 'Attachments', icon: 'paperclip' },
+      { id: 'print', label: 'Print Center', icon: 'print' },
+      { id: 'users', label: 'Users & Roles', icon: 'users' },
+      { id: 'settings', label: 'Form Settings', icon: 'settings', lockedIcon: true },
+      { id: 'notifications', label: 'Notifications', icon: 'logs' }
+    ];
+
+    const ALL_10_SCREENS = [
+      { id: 'login', num: 'Page 1', title: 'Login Screen', icon: 'logout', desc: 'Username/Password sign-in + Quick Role Switch chips' },
+      { id: 'tasks', num: 'Page 2', title: 'Task List & Side Menu', icon: 'list', desc: 'Search, filters, live edit timers & + Add Task' },
+      { id: 'add-task', num: 'Page 3', title: 'Add Task + Sub-Tasks', icon: 'plus', desc: 'Dynamic fields + inline Add Sub-Tasks before saving' },
+      { id: 'details', num: 'Page 4', title: 'Task Details', icon: 'edit', desc: 'Live countdown banner, dynamic fields, Sub-Tasks & Links' },
+      { id: 'dashboard', num: 'Page 5', title: 'Dashboard & Reports', icon: 'chart', desc: 'Role-scoped KPIs, Group-Wise & User-Wise performance' },
+      { id: 'logs', num: 'Page 6', title: 'Activity Logs', icon: 'logs', desc: 'Search, action filter chips & CSV export' },
+      { id: 'attachments', num: 'Page 7', title: 'Attachments', icon: 'paperclip', desc: 'WhatsApp, Google Drive, Files + Add Attachment' },
+      { id: 'print', num: 'Page 8', title: 'Print Center', icon: 'print', desc: 'Task Slip, Group Report, Audit Logs + Mini Preview' },
+      { id: 'users', num: 'Page 9', title: 'Users, Roles & Timers', icon: 'users', desc: 'Edit Time Limits card, Create User & RBAC toggles' },
+      { id: 'settings', num: 'Page 10', title: 'Form & Field Settings', icon: 'settings', desc: 'Dynamic Form/Field Builder (Admin & Developer Only)' }
+    ];
+
+    /* =========================================================================
+       3. SEED DATA (Preloaded AMBIKA Spreadsheet Data & 5 Roles)
+       ========================================================================= */
+    function buildSeedData() {
+      const now = Date.now();
+      return {
+        users: [
+          { id: 'U-1', username: 'radhey', password: '1234', fullName: 'Radhey Tiwari', role: 'User', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
+          { id: 'U-2', username: 'arvind', password: '1234', fullName: 'Arvind Sir', role: 'HOD', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
+          { id: 'U-3', username: 'meet', password: '1234', fullName: 'Meet Bhai', role: 'Main Group', group: 'DYEING', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
+          { id: 'U-4', username: 'lokesh', password: '1234', fullName: 'Lokesh Tibrewal', role: 'Admin', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
+          { id: 'U-5', username: 'dev', password: '1234', fullName: 'Developer', role: 'Developer', group: 'ALL', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } }
+        ],
+        forms: [
+          {
+            id: 'FRM-PRIMARY',
+            name: 'Primary Task Form',
+            description: 'Main TASKOO Task Entry form syncing Add Task, Task Details, Print Slip & CSV.',
+            isPrimary: true,
+            fields: [
+              { id: 'F-1', key: 'TASK', label: 'Task Title', type: 'text', options: '', required: true },
+              { id: 'F-2', key: 'SEGMENT', label: 'Segment', type: 'select', options: 'DYED,GREIGE,DISPATCH,PRINT', required: true },
+              { id: 'F-3', key: 'TYPE', label: 'Type', type: 'select', options: 'PROBLEM,FOLLOWUP,DISPATCH,SAMPLE', required: true },
+              { id: 'F-4', key: 'STATUS', label: 'Status', type: 'select', options: 'Pending,In Progress,Completed,CANCEL', required: true },
+              { id: 'F-5', key: 'ASSIGN_TO', label: 'Assign To', type: 'select', options: 'Radhey Tiwari,Arvind Sir,Meet Bhai,Lokesh Tibrewal,Developer', required: true },
+              { id: 'F-6', key: 'GROUP', label: 'Group', type: 'select', options: 'AMBIKA,DYEING,DISPATCH', required: true },
+              { id: 'F-7', key: 'TIMELINE', label: 'Timeline Date', type: 'date', options: '', required: false },
+              { id: 'F-8', key: 'NOTE', label: 'Note', type: 'textarea', options: '', required: false },
+              { id: 'F-9', key: 'WHATSAPP_LINK', label: 'WhatsApp Link', type: 'url', options: '', required: false },
+              { id: 'F-10', key: 'ATT_GOOGLE_LINK', label: 'Google Drive Link', type: 'url', options: '', required: false }
+            ]
+          },
+          {
+            id: 'FRM-QC',
+            name: 'Mill QC Inspection Form',
+            description: 'Custom secondary form for GSM & Shade verification.',
+            isPrimary: false,
+            fields: [
+              { id: 'Q-1', key: 'LOT_NO', label: 'Lot Number', type: 'text', options: '', required: true },
+              { id: 'Q-2', key: 'GSM', label: 'Actual GSM', type: 'number', options: '', required: false },
+              { id: 'Q-3', key: 'SHADE_STATUS', label: 'Shade Status', type: 'select', options: 'Approved,Re-Dye,Hold', required: true }
+            ]
+          }
+        ],
+        tasks: [
+          {
+            TASK_ID: '1e5c3031', TASK_: 'LPT-300', TASK: 'NYLONE SALSA 44-ED',
+            SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'In Progress',
+            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            TIMELINE: '2026-12-06',
+            NOTE: 'COOCODE-1953 | SO-5 | STOX-2946 EXTRA STOX\nCOOCODE-1951 | SO-325 | STOX-3005 EXTRA STOX',
+            WHATSAPP_LINK: '',
+            ATT_GOOGLE_LINK: 'https://drive.google.com/file/d/lpt300-nylone-salsa',
+            createdAt: now - 45 * 1000 // ~4m 15s left for User!
+          },
+          {
+            TASK_ID: '9ed7a096', TASK_: 'LPT-301', TASK: 'Goldy 58 1439 -950 MTS',
+            SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'CANCEL',
+            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            TIMELINE: '2026-12-05',
+            NOTE: 'Goldy 58 1439 COLCODE -950 MTS | SALES ORDER-0 | APC STOX EXTRAA NON SALES COLOR',
+            WHATSAPP_LINK: '',
+            ATT_GOOGLE_LINK: 'https://drive.google.com/file/d/lpt301-goldy-specs',
+            createdAt: now - 2 * 24 * 3600 * 1000 // 2 days ago: User & HOD locked; Main/Admin/Dev editable
+          },
+          {
+            TASK_ID: '50a4f123', TASK_: 'LPT-303', TASK: 'shushi silk 58 extraa bath',
+            SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'Pending',
+            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            TIMELINE: '2026-12-08',
+            NOTE: 'SHUSHI SILK 58 (LIGHT)-ED colcode-1867 program-7200 so-2900 | colcode-1853 program-10800',
+            WHATSAPP_LINK: '',
+            ATT_GOOGLE_LINK: 'https://drive.google.com/file/d/lpt303-shushi-sheet',
+            createdAt: now - 10 * 60 * 1000 // 10 mins ago: User locked; HOD/Main/Admin/Dev editable
+          },
+          {
+            TASK_ID: '7f2b9104', TASK_: 'LPT-304', TASK: 'Dyeing Batch #88 Shade Match',
+            SEGMENT: 'DYED', TYPE: 'FOLLOWUP', STATUS: 'In Progress',
+            ASSIGN_TO: 'Meet Bhai', CREATE_BY: 'Meet Bhai', GROUP: 'DYEING',
+            TIMELINE: '2026-12-07',
+            NOTE: 'Verify D65 light box shade approval with dyeing master before finishing.',
+            WHATSAPP_LINK: '',
+            ATT_GOOGLE_LINK: 'https://drive.google.com/file/d/lpt304-batch88',
+            createdAt: now - 3 * 3600 * 1000 // 3 hours ago
+          },
+          {
+            TASK_ID: '8c3d4205', TASK_: 'LPT-305', TASK: 'Dispatch Challan & Tempo GatePass',
+            SEGMENT: 'DISPATCH', TYPE: 'DISPATCH', STATUS: 'Completed',
+            ASSIGN_TO: 'Arvind Sir', CREATE_BY: 'Arvind Sir', GROUP: 'DISPATCH',
+            TIMELINE: '2026-12-04',
+            NOTE: 'Bale packing verified, gate pass signed and tempo dispatched to transport.',
+            WHATSAPP_LINK: '',
+            ATT_GOOGLE_LINK: '',
+            createdAt: now - 10 * 24 * 3600 * 1000 // 10 days ago
+          }
+        ],
+        subtasks: [
+          { id: 'ST-1', taskId: '1e5c3031', title: 'Verify GSM and Shortage', done: true },
+          { id: 'ST-2', taskId: '1e5c3031', title: 'Stenter & Dyeing Inspection', done: true },
+          { id: 'ST-3', taskId: '1e5c3031', title: 'Sample Lab-dip approval', done: false },
+          { id: 'ST-4', taskId: '1e5c3031', title: 'Confirm Folding Quality decision', done: false },
+          { id: 'ST-5', taskId: '7f2b9104', title: 'Check D65 & TL84 swatch card', done: true },
+          { id: 'ST-6', taskId: '7f2b9104', title: 'Send shade photo on WhatsApp', done: false }
+        ],
+        attachments: [
+          { id: 'AT-1', taskId: '1e5c3031', taskCode: 'LPT-300', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'WhatsApp', title: 'LPT-300 WhatsApp Chat Link', url: '', meta: 'WhatsApp • Today' },
+          { id: 'AT-2', taskId: '9ed7a096', taskCode: 'LPT-301', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'Google Drive', title: 'LPT-301 Dyeing_Specs.pdf', url: 'https://drive.google.com/file/d/lpt301-goldy-specs', meta: '3.8 MB • Google Drive' },
+          { id: 'AT-3', taskId: '50a4f123', taskCode: 'LPT-303', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'Files', title: 'LPT-303 Stock_Sheet.xlsx', url: 'https://drive.google.com/file/d/lpt303-shushi-sheet', meta: '2.0 MB • Spreadsheet' },
+          { id: 'AT-4', taskId: '7f2b9104', taskCode: 'LPT-304', group: 'DYEING', owner: 'Meet Bhai', type: 'Google Drive', title: 'Batch_88_ShadeCard.jpg', url: 'https://drive.google.com/file/d/lpt304-batch88', meta: '1.4 MB • DYEING Group' },
+          { id: 'AT-5', taskId: '8c3d4205', taskCode: 'LPT-305', group: 'DISPATCH', owner: 'Arvind Sir', type: 'WhatsApp', title: 'Tempo_GatePass_305.jpg', url: '', meta: 'WhatsApp • DISPATCH Group' }
+        ],
+        logs: [
+          { id: 'LG-1', time: 'Today, 10:45 AM', user: 'Lokesh Tibrewal', group: 'AMBIKA', action: 'ADDED', detail: 'Added task LPT-300 (NYLONE SALSA 44-ED)' },
+          { id: 'LG-2', time: 'Today, 09:15 AM', user: 'Radhey Tiwari', group: 'AMBIKA', action: 'EDITED', detail: 'Updated Sub-Task on LPT-300' },
+          { id: 'LG-3', time: 'Yesterday, 06:30 PM', user: 'Arvind Sir', group: 'DISPATCH', action: 'PRINTED', detail: 'Printed Task Slip for LPT-305' },
+          { id: 'LG-4', time: 'Yesterday, 04:10 PM', user: 'Meet Bhai', group: 'DYEING', action: 'ADDED', detail: 'Added task LPT-304 (Dyeing Batch #88 Shade Match)' }
+        ]
+      };
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.tasks) && Array.isArray(parsed.forms)) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return buildSeedData();
+    }
+
+    const appData = loadData();
+    // Backward-compatible schema migration for task, sub-task and audit tracking.
+    appData.reminderHistory = appData.reminderHistory || [];
+    appData.timelineHistory = appData.timelineHistory || [];
+    appData.notifications = appData.notifications || [];
+    appData.integrations = appData.integrations || { sheets: { connected: false, spreadsheetId: '' }, drive: { connected: false, folderId: '' }, whatsapp: { connected: false }, email: { connected: false } };
+    appData.users.forEach(u => { u.perms = Object.assign({ REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false }, u.perms || {}); });
+    appData.tasks.forEach(t => { t.reminderCount = Number(t.reminderCount || 0); t.attachments = t.attachments || []; });
+    appData.subtasks.forEach(st => { st.date = st.date || new Date().toISOString().slice(0,10); st.status = st.status || (st.done ? 'Completed' : 'Pending'); st.progress = Number(st.progress ?? (st.done ? 100 : 0)); st.attachments = st.attachments || []; });
+
+    const state = {
+      theme: 'dark',
+      viewMode: 'apk', // 'apk' | 'full' | 'overview'
+      screen: 'tasks', // 'login' | 'tasks' | 'add-task' | 'details' | 'dashboard' | 'logs' | 'attachments' | 'print' | 'users' | 'settings'
+      drawerOpen: false,
+      currentUserId: 'U-1', // Starts as Radhey Tiwari (User) so live 4m15s timer & group scope are immediately visible!
+      selectedTaskId: appData.tasks[0] ? appData.tasks[0].TASK_ID : '',
+      selectedFormId: appData.forms[0] ? appData.forms[0].id : '',
+      printType: 'slip', // 'slip' | 'group' | 'logs'
+      printTaskId: appData.tasks[0] ? appData.tasks[0].TASK_ID : '',
+      draftSubtasks: [], // Used on Page 3 Add Task screen
+      showLoginPass: false,
+      filters: {
+        taskSearch: '', taskStatus: 'ALL', taskGroup: 'ALL',
+        logSearch: '', logAction: 'ALL',
+        attSearch: '', attType: 'ALL'
+      }
+    };
+
+    function safePersistAppData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        return true;
+      } catch (e) {
+        try {
+          if (Array.isArray(appData.attachments)) {
+            appData.attachments.forEach(a => { if (a && a.driveFileId && a.localPreview) delete a.localPreview; });
+          }
+          if (Array.isArray(appData.logs) && appData.logs.length > 1000) appData.logs.length = 1000;
+          if (Array.isArray(appData.alertLog) && appData.alertLog.length > 500) appData.alertLog.length = 500;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          if (typeof showToast === 'function') showToast('Storage optimized automatically (old logs/previews trimmed).', 'info');
+          return true;
+        } catch (e2) {
+          if (typeof showToast === 'function') showToast('⚠ Storage full! Sync karein ya purane attachments/logs clean karein.', 'error');
+          return false;
+        }
+      }
+    }
+    window.safePersistAppData = safePersistAppData;
+    function saveData() {
+      safePersistAppData();
+    }
+
+    /* =========================================================================
+       4. CORE HELPERS (Security, Visibility, Edit Time-Lock, Toasts, CSV)
+       ========================================================================= */
+    function escapeHtml(v) {
+      return String(v === null || v === undefined ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(raw) {
+      const s = String(raw || '').trim();
+      return /^https?:\/\//i.test(s) ? s : '';
+    }
+
+    function getCurrentUser() {
+      return appData.users.find(u => u.id === state.currentUserId) || appData.users[0];
+    }
+
+    function getInitials(name) {
+      return String(name || 'U').split(/\s+/).map(p => p[0] || '').join('').slice(0, 2).toUpperCase();
+    }
+
+    function nowLabel() {
+      const d = new Date();
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' • ' + d.toLocaleDateString();
+    }
+
+    function hasPerm(perm) {
+      const u = getCurrentUser();
+      return Boolean(u && u.perms && u.perms[perm]);
+    }
+
+    function requirePerm(perm) {
+      if (hasPerm(perm)) return true;
+      showToast(`Permission Denied: ${getCurrentUser().fullName} lacks ${perm} permission.`, 'error');
+      return false;
+    }
+
+    function isAdminOrDev() {
+      const r = getCurrentUser().role;
+      return r === 'Admin' || r === 'Developer';
+    }
+
+    function requireAdminOrDev() {
+      if (isAdminOrDev()) return true;
+      showToast('Locked: Only Admin & Developer users can modify Form & Field Settings.', 'error');
+      return false;
+    }
+
+    function canSeeAllGroups() {
+      const r = getCurrentUser().role;
+      return r === 'HOD' || r === 'Main Group' || r === 'Admin' || r === 'Developer';
+    }
+
+    // Strict Report & Task Visibility Rule
+    function getVisibleTasks() {
+      const u = getCurrentUser();
+      if (canSeeAllGroups()) return appData.tasks;
+      return appData.tasks.filter(t => t.GROUP === u.group || t.ASSIGN_TO === u.fullName || t.CREATE_BY === u.fullName);
+    }
+
+    function getVisibleAttachments() {
+      const u = getCurrentUser();
+      if (canSeeAllGroups()) return appData.attachments;
+      const visIds = new Set(getVisibleTasks().map(t => t.TASK_ID));
+      return appData.attachments.filter(a => a.group === u.group || a.owner === u.fullName || visIds.has(a.taskId));
+    }
+
+    function getVisibleLogs() {
+      const u = getCurrentUser();
+      if (canSeeAllGroups()) return appData.logs;
+      return appData.logs.filter(l => l.group === u.group || l.user === u.fullName);
+    }
+
+    // Strict Task Edit Time-Lock Calculation
+    function getEditWindowInfo(task) {
+      const u = getCurrentUser();
+      const limit = ROLE_EDIT_LIMITS[u.role] !== undefined ? ROLE_EDIT_LIMITS[u.role] : ROLE_EDIT_LIMITS['User'];
+      if (limit === Infinity) {
+        return { allowed: hasPerm('EDIT'), timeOk: true, label: 'Edit: Anytime (Dev)', short: 'Anytime', remainingMs: Infinity };
+      }
+      const elapsed = Date.now() - (task.createdAt || 0);
+      const remaining = limit - elapsed;
+      if (remaining <= 0) {
+        return { allowed: false, timeOk: false, label: 'Edit Locked (Time Expired)', short: 'Edit Locked', remainingMs: 0 };
+      }
+      const secs = Math.floor(remaining / 1000);
+      const days = Math.floor(secs / 86400);
+      const hrs = Math.floor((secs % 86400) / 3600);
+      const mins = Math.floor((secs % 3600) / 60);
+      const remSec = secs % 60;
+      let fmt = '';
+      if (days > 0) fmt = `${days}d ${hrs}h left`;
+      else if (hrs > 0) fmt = `${hrs}h ${mins}m left`;
+      else fmt = `${mins}m ${String(remSec).padStart(2, '0')}s left`;
+      return {
+        allowed: hasPerm('EDIT'),
+        timeOk: true,
+        label: `Edit Window: ${fmt}`,
+        short: `Edit: ${fmt}`,
+        remainingMs: remaining
+      };
+    }
+
+    function recordTimelineChange(task, oldDate, newDate) {
+      if (!oldDate || oldDate === newDate) return;
+      const entry = { id: 'TL-' + Date.now(), taskId: task.TASK_ID, taskCode: task.TASK_, oldDate, newDate, changedBy: getCurrentUser().fullName, changedAt: new Date().toISOString() };
+      appData.timelineHistory.unshift(entry);
+      addLog('TIMELINE', `${task.TASK_} deadline moved ${oldDate} → ${newDate}`);
+    }
+    function sendReminder(task) {
+      task.reminderCount = Number(task.reminderCount || 0) + 1;
+      const entry = { id: 'RM-' + Date.now(), taskId: task.TASK_ID, taskCode: task.TASK_, sentBy: getCurrentUser().fullName, sentAt: new Date().toISOString(), channels: ['Android', 'WhatsApp', 'Email'], count: task.reminderCount };
+      appData.reminderHistory.unshift(entry);
+      appData.notifications.unshift({ id: 'NT-' + Date.now(), taskId: task.TASK_ID, title: 'Reminder sent', message: `${task.TASK_} • Reminder #${task.reminderCount}`, createdAt: entry.sentAt, read: false });
+      addLog('REMINDER', `Reminder #${task.reminderCount} sent for ${task.TASK_}`);
+      saveData(); showToast(`Reminder #${task.reminderCount} recorded. Connect channels to deliver externally.`, 'success'); render();
+    }
+    function taskProgress(task) {
+      const list = appData.subtasks.filter(x => x.taskId === task.TASK_ID);
+      if (!list.length) return Number(task.progress || 0);
+      return Math.round(list.reduce((n,x) => n + Number(x.progress ?? (x.done ? 100 : 0)), 0) / list.length);
+    }
+    function getPrimaryForm() {
+      return appData.forms.find(f => f.isPrimary) || appData.forms[0];
+    }
+
+    function nextTaskCode() {
+      let max = 305;
+      appData.tasks.forEach(t => {
+        const m = String(t.TASK_ || '').match(/LPT-(\d+)/i);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return 'LPT-' + (max + 1);
+    }
+
+    function addLog(action, detail) {
+      const u = getCurrentUser();
+      appData.logs.unshift({
+        id: 'LG-' + Date.now() + '-' + Math.floor(Math.random() * 999),
+        time: nowLabel(),
+        user: u.fullName,
+        group: u.group,
+        action,
+        detail
+      });
+      if (appData.logs.length > 200) appData.logs.length = 200;
+      saveData();
+    }
+
+    function showToast(msg, type = 'success') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const el = document.createElement('div');
+      el.className = `toast toast-${type}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.2s'; setTimeout(() => el.remove(), 220); }, 2600);
+    }
+
+    function downloadFile(filename, content, mime) {
+      try {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Downloaded ${filename}`, 'success');
+      } catch (e) {
+        showToast('Download blocked by browser.', 'error');
+      }
+    }
+
+    function csvCell(v) {
+      return `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+    }
+
+    function exportTasksCsv() {
+      const tasks = getVisibleTasks();
+      const cols = ['TASK_', ...getPrimaryForm().fields.map(f => f.key), 'CREATE_BY'];
+      const uniqueCols = [...new Set(cols)];
+      const lines = [uniqueCols.join(',')];
+      tasks.forEach(t => lines.push(uniqueCols.map(c => csvCell(t[c])).join(',')));
+      addLog('PRINTED', `Exported ${tasks.length} tasks to CSV`);
+      downloadFile('taskoo_tasks.csv', lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    }
+
+    function exportLogsCsv() {
+      const logs = getVisibleLogs();
+      const lines = ['TIME,USER,GROUP,ACTION,DETAIL'];
+      logs.forEach(l => lines.push([l.time, l.user, l.group, l.action, l.detail].map(csvCell).join(',')));
+      downloadFile('taskoo_logs.csv', lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    }
+
+    function statusBadge(st) {
+      const s = String(st || '').toLowerCase();
+      if (s === 'completed') return 'badge-emerald';
+      if (s === 'in progress') return 'badge-blue';
+      if (s === 'pending') return 'badge-amber';
+      if (s === 'cancel') return 'badge-red';
+      return 'badge-gray';
+    }
+
+    function statusCardClass(st) {
+      const s = String(st || '').toLowerCase();
+      if (s === 'completed') return 'status-completed';
+      if (s === 'pending') return 'status-pending';
+      if (s === 'cancel') return 'status-cancel';
+      return '';
+    }
+
+    /* =========================================================================
+       5. MODAL ENGINE (Confirm, Create User, Add Attachment, Form/Field Editors)
+       ========================================================================= */
+    let confirmHandler = null;
+
+    function openModal(title, bodyHtml) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div id="modal-backdrop" class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-head">
+              <span>${escapeHtml(title)}</span>
+              <button class="btn-icon" data-action="close-modal">${ICONS.close}</button>
+            </div>
+            <div class="modal-body">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModal() {
+      document.getElementById('modal-root').innerHTML = '';
+      confirmHandler = null;
+    }
+
+    function openConfirm(title, message, btnLabel, onOk) {
+      confirmHandler = onOk;
+      openModal(title, `
+        <div class="stack">
+          <div style="font-size:12px;color:var(--text-muted);line-height:1.5;">${escapeHtml(message)}</div>
+          <div class="row" style="justify-content:flex-end;">
+            <button class="btn btn-ghost" data-action="close-modal">Cancel</button>
+            <button class="btn btn-danger" data-action="confirm-ok">${escapeHtml(btnLabel)}</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function openCreateUserModal() {
+      if (!requirePerm('ADD')) return;
+      openModal('Create New User', `
+        <form id="create-user-form" class="stack">
+          <div>
+            <label class="label">Full Name *</label>
+            <input name="fullName" required class="input" placeholder="e.g. Suresh Patel" />
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="label">Username *</label>
+              <input name="username" required class="input" placeholder="suresh" />
+            </div>
+            <div>
+              <label class="label">Password *</label>
+              <input name="password" required minlength="4" class="input" placeholder="Set a password (not 1234)" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="label">Role</label>
+              <select name="role" class="select">
+                <option value="User">User (5 Min Edit)</option>
+                <option value="HOD">HOD (1 Day Edit)</option>
+                <option value="Main Group">Main Group (1 Week Edit)</option>
+                <option value="Admin">Admin (1 Month Edit)</option>
+                <option value="Developer">Developer (Anytime)</option>
+              </select>
+            </div>
+            <div>
+              <label class="label">Group</label>
+              <select name="group" class="select">
+                <option value="AMBIKA">AMBIKA</option>
+                <option value="DYEING">DYEING</option>
+                <option value="DISPATCH">DISPATCH</option>
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+          </div>
+          <div class="card" style="padding:10px;">
+            <div class="label" style="margin-bottom:8px;">Permissions</div>
+            <div class="grid-2">
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pADD" checked /> ADD</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pPRINT" checked /> PRINT</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pEDIT" checked /> EDIT</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pDELETE" /> DELETE</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pREPORT_VIEW" checked /> REPORT VIEW</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pREPORT_EXPORT" /> REPORT EXPORT</label>
+              <label class="row" style="font-size:12px;"><input type="checkbox" name="pREPORT_CONFIG" /> REPORT CONFIG</label>
+            </div>
+          </div>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">${ICONS.save} Create User</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function openSubtaskAttachmentModal(taskId, subtaskId) {
+      const sub = appData.subtasks.find(x=>x.id===subtaskId); if (!sub) return;
+      openModal('Attach File to Sub-task', `<form id="subtask-attachment-form" data-tid="${escapeHtml(taskId)}" data-sid="${escapeHtml(subtaskId)}" class="stack"><div><label class="label">File title *</label><input name="title" required class="input" placeholder="Inspection photo / report.pdf" /></div><div><label class="label">Drive / File URL *</label><input name="url" type="url" required class="input" placeholder="https://drive.google.com/..." /></div><div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Save Attachment</button></div></form>`);
+    }
+
+    function openAddAttachmentModal() {
+      if (!requirePerm('ADD')) return;
+      const visTasks = getVisibleTasks();
+      openModal('Add Attachment Link', `
+        <form id="add-attachment-form" class="stack">
+          <div>
+            <label class="label">Link to Task *</label>
+            <select name="taskId" required class="select">
+              ${visTasks.map(t => `<option value="${escapeHtml(t.TASK_ID)}">${escapeHtml(t.TASK_)} — ${escapeHtml(t.TASK)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="label">Attachment Type</label>
+              <select name="type" class="select">
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Google Drive">Google Drive</option>
+                <option value="Files">Files</option>
+              </select>
+            </div>
+            <div>
+              <label class="label">Title *</label>
+              <input name="title" required class="input" placeholder="e.g. GatePass.pdf" />
+            </div>
+          </div>
+          <div>
+            <label class="label">Link URL *</label>
+            <input name="url" type="url" required class="input" placeholder="https://..." />
+          </div>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">${ICONS.plus} Save Attachment</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function openFormModal(formId) {
+      if (!requireAdminOrDev()) return;
+      const f = formId ? appData.forms.find(x => x.id === formId) : null;
+      openModal(f ? 'Edit Dynamic Form' : 'New Dynamic Form', `
+        <form id="form-editor" data-fid="${escapeHtml(f ? f.id : '')}" class="stack">
+          <div>
+            <label class="label">Form Name *</label>
+            <input name="name" required value="${escapeHtml(f ? f.name : '')}" class="input" placeholder="e.g. Dispatch Form" />
+          </div>
+          <div>
+            <label class="label">Description</label>
+            <textarea name="description" rows="2" class="textarea">${escapeHtml(f ? f.description : '')}</textarea>
+          </div>
+          <label class="row" style="font-size:12px;">
+            <input type="checkbox" name="isPrimary" ${f && f.isPrimary ? 'checked' : ''} /> Set as Primary Task Form
+          </label>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">${ICONS.save} Save Form</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function openFieldModal(formId, fieldId) {
+      if (!requireAdminOrDev()) return;
+      const formDef = appData.forms.find(x => x.id === formId);
+      if (!formDef) return;
+      const fld = fieldId ? formDef.fields.find(x => x.id === fieldId) : null;
+      const types = [
+        ['text','Text'],['textarea','Long Text'],['number','Number'],['date','Date'],['time','Time'],
+        ['datetime-local','Date & Time'],['select','Dropdown'],['url','Website URL'],['email','Email'],
+        ['tel','Phone'],['checkbox','Checkbox'],['radio','Radio Group'],['file','File'],['image','Image'],['color','Color'],['range','Percentage / Range']
+      ];
+      const cfg = fld || {};
+      const checked = (key, fallback=false) => cfg[key] === undefined ? fallback : !!cfg[key];
+      openModal(fld ? 'Edit Field' : 'Add Dynamic Field', `
+        <form id="field-editor" data-fid="${escapeHtml(formDef.id)}" data-field-id="${escapeHtml(fld ? fld.id : '')}" class="stack field-editor-pro">
+          <div class="field-editor-intro"><div class="field-editor-icon">✦</div><div><strong>Configure field settings</strong><div class="muted small">Form: ${escapeHtml(formDef.name)} · Changes are recorded in Activity Logs</div></div></div>
+          <div class="field-editor-tabs"><span class="active">01 Basic</span><span>02 Advanced</span><span>03 Permissions</span><span>04 Preview</span></div>
+          <div class="grid-2">
+            <div><label class="label">Field Label *</label><input name="label" required maxlength="80" value="${escapeHtml(cfg.label || '')}" class="input" placeholder="e.g. Task Title" /></div>
+            <div><label class="label">Field Key * <span class="hint">Unique</span></label><input name="key" required maxlength="60" value="${escapeHtml(cfg.key || '')}" class="input" placeholder="e.g. TASK_TITLE" style="text-transform:uppercase;" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label class="label">Field Type *</label><select name="type" class="select">${types.map(([v,l])=>`<option value="${v}" ${cfg.type===v?'selected':''}>${l}</option>`).join('')}</select></div>
+            <div><label class="label">Maximum Length</label><input name="length" type="number" min="1" max="10000" value="${escapeHtml(cfg.length || 100)}" class="input" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label class="label">Minimum Value / Length</label><input name="min" type="number" value="${escapeHtml(cfg.min ?? '')}" class="input" placeholder="Optional" /></div>
+            <div><label class="label">Maximum Value</label><input name="max" type="number" value="${escapeHtml(cfg.max ?? '')}" class="input" placeholder="Optional" /></div>
+          </div>
+          <div><label class="label">Default Value</label><input name="defaultValue" value="${escapeHtml(cfg.defaultValue || '')}" class="input" placeholder="Value prefilled when creating a record" /></div>
+          <div><label class="label">Dropdown / Radio Options</label><textarea name="options" class="input" rows="2" placeholder="Low, Medium, High">${escapeHtml(cfg.options || '')}</textarea><div class="hint">Comma-separated values. Used for Dropdown and Radio Group.</div></div>
+          <div class="grid-2">
+            <div><label class="label">Help Text</label><input name="helpText" value="${escapeHtml(cfg.helpText || '')}" class="input" placeholder="Short instruction shown below field" /></div>
+            <div><label class="label">Validation Pattern (RegEx)</label><input name="pattern" value="${escapeHtml(cfg.pattern || '')}" class="input" placeholder="e.g. ^[A-Z0-9]+$" /></div>
+          </div>
+          <div class="field-option-grid">
+            <label><input type="checkbox" name="show" ${checked('show',true)?'checked':''}/> <span><b>Show Field</b><small>Visible on the form</small></span></label>
+            <label><input type="checkbox" name="required" ${checked('required',false)?'checked':''}/> <span><b>Required</b><small>Must be completed</small></span></label>
+            <label><input type="checkbox" name="readOnly" ${checked('readOnly',false)?'checked':''}/> <span><b>Read Only</b><small>Cannot be changed</small></span></label>
+            <label><input type="checkbox" name="unique" ${checked('unique',false)?'checked':''}/> <span><b>Unique Value</b><small>Prevent duplicate values</small></span></label>
+            <label><input type="checkbox" name="allowHTML" ${checked('allowHTML',false)?'checked':''}/> <span><b>Allow HTML</b><small>Only enable for trusted content</small></span></label>
+            <label><input type="checkbox" name="searchable" ${checked('searchable',false)?'checked':''}/> <span><b>Searchable</b><small>Include in task search</small></span></label>
+          </div>
+          <details class="field-advanced" open><summary>Advanced layout & conditional rules</summary>
+            <div class="grid-2">
+              <div><label class="label">Field Width</label><select name="width" class="select"><option value="full" ${cfg.width==='full'?'selected':''}>Full width</option><option value="half" ${cfg.width==='half'?'selected':''}>Half width</option><option value="third" ${cfg.width==='third'?'selected':''}>One third</option></select></div>
+              <div><label class="label">Sort Order</label><input name="sortOrder" type="number" min="0" value="${escapeHtml(cfg.sortOrder ?? (formDef.fields.length+1))}" class="input" /></div>
+            </div>
+            <div class="grid-2">
+              <div><label class="label">Depends On Field Key</label><input name="dependsOn" value="${escapeHtml(cfg.dependsOn || '')}" class="input" placeholder="e.g. CATEGORY" /></div>
+              <div><label class="label">Show When Value Is</label><input name="dependsValue" value="${escapeHtml(cfg.dependsValue || '')}" class="input" placeholder="e.g. Fabric" /></div>
+            </div>
+            <div><label class="label">Conditional / Validation Rule</label><input name="validationRule" value="${escapeHtml(cfg.validationRule || '')}" class="input" placeholder="e.g. value must be between 0 and 100" /></div>
+          </details>
+          <details class="field-advanced"><summary>Role-based field permissions</summary>
+            <div class="hint" style="margin:6px 0 10px;">Choose which roles may view or edit this field. Unchecked means the role follows the form's normal permissions.</div>
+            <div class="field-role-grid">${['User','HOD','Main Group','Admin','Developer'].map(r=>`<label><input type="checkbox" name="viewRoles" value="${r}" ${(cfg.viewRoles||[]).includes(r)?'checked':''}/> View ${r}</label><label><input type="checkbox" name="editRoles" value="${r}" ${(cfg.editRoles||[]).includes(r)?'checked':''}/> Edit ${r}</label>`).join('')}</div>
+          </details>
+          <div class="field-live-preview"><div class="preview-title">LIVE FIELD PREVIEW</div><label>${escapeHtml(cfg.label || 'Your field label')} ${checked('required',false)?'<em>*</em>':''}</label><div class="preview-control">${escapeHtml(cfg.defaultValue || 'Example value will appear here')}</div><small>${escapeHtml(cfg.helpText || 'Help text appears here')}</small></div>
+          <div class="row field-editor-actions" style="justify-content:space-between;flex-wrap:wrap;">
+            <div>${fld ? `<button type="button" class="btn btn-ghost" data-action="duplicate-field-current">${ICONS.copy || ICONS.plus} Duplicate Field</button>` : '<span class="hint">New field · not yet saved</span>'}</div>
+            <div class="row"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">${ICONS.save} Save Field</button></div>
+          </div>
+        </form>
+        <style>
+          .field-editor-pro{gap:13px}.field-editor-intro{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg-app);border:1px solid var(--border);border-radius:12px}.field-editor-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#1d4ed8;color:white;font-size:23px}.field-editor-tabs{display:flex;gap:6px;overflow:auto;padding-bottom:7px;border-bottom:1px solid var(--border)}.field-editor-tabs span{white-space:nowrap;padding:8px 11px;border-radius:9px;background:var(--bg-app);font-size:11px;color:var(--text-muted);font-weight:700}.field-editor-tabs .active{background:#1d4ed8;color:white}.hint{font-size:10px;color:var(--text-muted)}.field-option-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.field-option-grid label{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-app);font-size:12px}.field-option-grid label span{display:flex;flex-direction:column;gap:2px}.field-option-grid small{font-size:10px;color:var(--text-muted)}.field-advanced{border:1px solid var(--border);border-radius:11px;padding:11px;background:var(--bg-app)}.field-advanced summary{font-weight:800;font-size:12px;cursor:pointer}.field-advanced .grid-2{margin-top:12px}.field-role-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px;font-size:11px}.field-live-preview{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-app)}.preview-title{font-size:9px;letter-spacing:1px;color:var(--primary);font-weight:800;margin-bottom:8px}.field-live-preview label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}.field-live-preview em{color:var(--red)}.preview-control{padding:10px;border:1px solid var(--border);border-radius:9px;color:var(--text-muted);font-size:12px;background:var(--bg-card)}.field-live-preview small{display:block;margin-top:6px;color:var(--text-muted)}.field-editor-actions{padding-top:8px;border-top:1px solid var(--border)}@media(max-width:520px){.field-option-grid{grid-template-columns:1fr}.field-role-grid{grid-template-columns:1fr 1fr}.field-editor-tabs span{font-size:10px;padding:7px}}
+        </style>
+      `);
+    }
+
+    /* =========================================================================
+       6. PRINT DOCUMENT BUILDER (Task Slip, Group Report, Audit Logs)
+       ========================================================================= */
+    function buildPrintDocumentHtml() {
+      const u = getCurrentUser();
+      const head = `
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0F172A;padding-bottom:8px;margin-bottom:10px;">
+          <div>
+            <div style="font-size:15px;font-weight:800;letter-spacing:0.5px;">TASKOO</div>
+            <div style="font-size:10px;color:#475569;">Task Management System</div>
+          </div>
+          <div style="text-align:right;font-size:10px;color:#475569;">
+            <div><strong>${escapeHtml(u.fullName)}</strong> (${escapeHtml(u.role)})</div>
+            <div>${escapeHtml(nowLabel())}</div>
+          </div>
+        </div>
+      `;
+
+      if (state.printType === 'slip') {
+        const vis = getVisibleTasks();
+        const t = vis.find(x => x.TASK_ID === state.printTaskId) || vis[0];
+        if (!t) return head + '<div style="padding:12px;text-align:center;">No visible task selected.</div>';
+        const subs = appData.subtasks.filter(s => s.taskId === t.TASK_ID);
+        const fields = getPrimaryForm().fields;
+        return `
+          ${head}
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px;">TASK SLIP — ${escapeHtml(t.TASK_)}</div>
+          <table>
+            ${fields.map(f => `<tr><th style="width:34%;">${escapeHtml(f.label)}</th><td style="white-space:pre-wrap;">${escapeHtml(t[f.key] || '-')}</td></tr>`).join('')}
+            <tr><th>Created By</th><td>${escapeHtml(t.CREATE_BY || '-')}</td></tr>
+          </table>
+          ${subs.length ? `
+            <div style="font-weight:800;font-size:11px;margin-top:10px;">SUB-TASKS (${subs.filter(s => s.done).length}/${subs.length} Done)</div>
+            <table>
+              <tr><th style="width:20%;">Status</th><th>Sub-Task</th></tr>
+              ${subs.map(s => `<tr><td>${s.done ? 'DONE' : 'OPEN'}</td><td>${escapeHtml(s.title)}</td></tr>`).join('')}
+            </table>
+          ` : ''}
+        `;
+      }
+
+      if (state.printType === 'group') {
+        const vis = getVisibleTasks();
+        return `
+          ${head}
+          <div style="font-weight:800;font-size:13px;margin-bottom:4px;">GROUP TASK REPORT (${canSeeAllGroups() ? 'All Groups' : u.group + ' Group Only'})</div>
+          <div style="font-size:10px;color:#475569;margin-bottom:6px;">Total Visible Tasks: ${vis.length}</div>
+          <table>
+            <tr><th>Code</th><th>Task</th><th>Group</th><th>Assign To</th><th>Status</th></tr>
+            ${vis.map(t => `<tr><td><strong>${escapeHtml(t.TASK_)}</strong></td><td>${escapeHtml(t.TASK)}</td><td>${escapeHtml(t.GROUP)}</td><td>${escapeHtml(t.ASSIGN_TO)}</td><td>${escapeHtml(t.STATUS)}</td></tr>`).join('')}
+          </table>
+        `;
+      }
+
+      const logs = getVisibleLogs();
+      return `
+        ${head}
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">AUDIT LOGS REPORT (${logs.length} Events)</div>
+        <table>
+          <tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr>
+          ${logs.map(l => `<tr><td>${escapeHtml(l.time)}</td><td>${escapeHtml(l.user)}</td><td><strong>${escapeHtml(l.action)}</strong></td><td>${escapeHtml(l.detail)}</td></tr>`).join('')}
+        </table>
+      `;
+    }
+
+    /* =========================================================================
+       7. ALL 10 SCREEN RENDERERS
+       ========================================================================= */
+
+    // PAGE 1: LOGIN SCREEN
+    function renderPageLogin() {
+      const roles = [
+        { uid: 'U-1', label: 'User' },
+        { uid: 'U-2', label: 'HOD' },
+        { uid: 'U-3', label: 'Main' },
+        { uid: 'U-4', label: 'Admin' },
+        { uid: 'U-5', label: 'Developer' }
+      ];
+      return `
+        <div style="display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:12px 4px;">
+          <div class="card stack" style="padding:22px 18px;">
+            <div style="text-align:center;">
+              <div class="brand-logo" style="width:48px;height:48px;font-size:18px;margin:0 auto 10px;">T</div>
+              <div style="font-size:20px;font-weight:800;">TASKOO</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Sign in to your task management workspace</div>
+            </div>
+
+            <form id="login-form" class="stack" style="margin-top:6px;">
+              <div>
+                <label class="label">Username</label>
+                <input name="username" required class="input" placeholder="radhey / arvind / meet / lokesh / dev" value="${escapeHtml(getCurrentUser().username)}" />
+              </div>
+              <div>
+                <label class="label">Password (default: 1234)</label>
+                <div style="position:relative;">
+                  <input name="password" type="${state.showLoginPass ? 'text' : 'password'}" required class="input" value="1234" style="padding-right:36px;" />
+                  <button type="button" data-action="toggle-login-pass" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;">${ICONS.eye}</button>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:13px;">Login</button>
+            </form>
+
+            <div style="border-top:1px solid var(--border);padding-top:12px;">
+              <div class="label" style="text-align:center;margin-bottom:8px;">Quick Role Switch</div>
+              <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;">
+                ${roles.map(r => `<button type="button" data-action="quick-login" data-uid="${r.uid}" class="chip ${state.currentUserId === r.uid ? 'active' : ''}">${r.label}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 2: TASK LIST
+    function renderPageTasks() {
+      const vis = getVisibleTasks();
+      const q = state.filters.taskSearch.trim().toLowerCase();
+      const filtered = vis.filter(t => {
+        if (state.filters.taskStatus !== 'ALL' && t.STATUS !== state.filters.taskStatus) return false;
+        if (state.filters.taskGroup !== 'ALL' && t.GROUP !== state.filters.taskGroup) return false;
+        if (q) {
+          const hay = `${t.TASK_} ${t.TASK} ${t.NOTE} ${t.ASSIGN_TO} ${t.GROUP} ${t.SEGMENT}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const groups = ['ALL', ...new Set(vis.map(t => t.GROUP).filter(Boolean))];
+      const statuses = ['ALL', 'In Progress', 'Pending', 'Completed', 'CANCEL'];
+
+      return `
+        <div class="stack">
+          <div class="search-wrap">
+            ${ICONS.search}
+            <input id="task-search-input" class="input" value="${escapeHtml(state.filters.taskSearch)}" placeholder="Search tasks (LPT-300, assignee, note)..." />
+          </div>
+
+          <div class="chip-row">
+            ${statuses.map(st => `<button data-action="filter-task-status" data-val="${st}" class="chip ${state.filters.taskStatus === st ? 'active' : ''}">${st}</button>`).join('')}
+          </div>
+
+          ${groups.length > 2 ? `
+            <div class="chip-row">
+              ${groups.map(g => `<button data-action="filter-task-group" data-val="${escapeHtml(g)}" class="chip ${state.filters.taskGroup === g ? 'active' : ''}">Group: ${escapeHtml(g)}</button>`).join('')}
+            </div>
+          ` : ''}
+
+          <div class="row-between" style="font-size:11px;color:var(--text-muted);">
+            <span>Showing <strong>${filtered.length}</strong> of ${vis.length} visible tasks</span>
+            <span class="badge ${canSeeAllGroups() ? 'badge-blue' : 'badge-amber'}">${canSeeAllGroups() ? 'All Groups' : getCurrentUser().group + ' Only'}</span>
+          </div>
+
+          <div class="stack-sm">
+            ${filtered.length === 0 ? `<div class="card" style="text-align:center;color:var(--text-muted);font-size:12px;padding:24px;">No tasks match your filters.</div>` : filtered.map(t => {
+              const ew = getEditWindowInfo(t);
+              const subs = appData.subtasks.filter(s => s.taskId === t.TASK_ID);
+              const done = subs.filter(s => s.done).length;
+              return `
+                <div class="task-card ${statusCardClass(t.STATUS)}">
+                  <div class="row-between">
+                    <button data-action="open-task" data-id="${escapeHtml(t.TASK_ID)}" style="background:none;border:none;color:inherit;text-align:left;cursor:pointer;padding:0;min-width:0;flex:1;">
+                      <div class="row" style="gap:6px;flex-wrap:wrap;">
+                        <span class="badge badge-blue">${escapeHtml(t.TASK_)}</span>
+                        <span class="badge ${statusBadge(t.STATUS)}">${escapeHtml(t.STATUS)}</span>
+                      </div>
+                      <div style="font-size:14px;font-weight:800;margin-top:5px;">${escapeHtml(t.TASK)}</div>
+                    </button>
+                    <span data-edit-timer="${escapeHtml(t.TASK_ID)}" data-timer-mode="short" class="badge ${ew.timeOk ? 'badge-emerald' : 'badge-gray'}" style="flex-shrink:0;">${escapeHtml(ew.short)}</span>
+                  </div>
+
+                  <div class="row-between" style="font-size:11px;color:var(--text-muted);">
+                    <span>${escapeHtml(t.SEGMENT)} • ${escapeHtml(t.ASSIGN_TO)}</span>
+                    <span>${escapeHtml(t.GROUP)} • Due ${escapeHtml(t.TIMELINE || '-')}</span>
+                  </div>
+                  <div class="stack-sm" style="gap:5px;margin-top:4px;">
+                    <div class="row-between" style="font-size:10px;color:var(--text-muted);"><span>Process ${taskProgress(t)}%</span><span>🔔 ${Number(t.reminderCount||0)} reminders</span></div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${taskProgress(t)}%;background:var(--emerald);"></div></div>
+                    ${(() => { const last = appData.timelineHistory.find(h => h.taskId === t.TASK_ID); return last ? `<div style="font-size:10px;color:var(--amber);">Timeline moved ${escapeHtml(last.oldDate)} → ${escapeHtml(last.newDate)} by ${escapeHtml(last.changedBy)}</div>` : ''; })()}
+                  </div>
+
+                  <div class="row-between" style="border-top:1px solid var(--border-subtle);padding-top:7px;">
+                    <span style="font-size:11px;color:var(--text-muted);font-weight:600;">Sub-Tasks: <strong style="color:var(--text-main);">${done}/${subs.length}</strong></span>
+                    <div class="row" style="gap:6px;">
+                      <button data-action="send-reminder" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-ghost" style="padding:4px 8px;font-size:11px;">🔔 Remind</button>
+                      <button data-action="quick-print-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-ghost" style="padding:4px 8px;font-size:11px;">${ICONS.print} Print</button>
+                      <button data-action="open-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">Open</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <button data-action="go-add-task" class="fab ${hasPerm('ADD') ? '' : 'locked'}">
+            ${hasPerm('ADD') ? ICONS.plus : ICONS.lock} Add Task
+          </button>
+        </div>
+      `;
+    }
+
+    // PAGE 3: ADD TASK SCREEN (Dynamic Fields + Integrated Add Sub-Tasks)
+    function renderPageAddTask() {
+      const formDef = getPrimaryForm();
+      const u = getCurrentUser();
+      const renderField = (f) => {
+        if (f.show === false) return '';
+        const role = u.role;
+        if (Array.isArray(f.viewRoles) && f.viewRoles.length && !f.viewRoles.includes(role)) return '';
+        const roleCanEdit = !Array.isArray(f.editRoles) || !f.editRoles.length || f.editRoles.includes(role);
+        const req = f.required ? 'required' : '';
+        const dis = (!roleCanEdit || f.readOnly) ? 'disabled' : '';
+        const span = f.type === 'textarea' ? 'col-span-full' : '';
+        let defVal = '';
+        if (f.key === 'ASSIGN_TO') defVal = u.fullName;
+        if (f.key === 'GROUP') defVal = u.group === 'ALL' ? 'AMBIKA' : u.group;
+        if (f.key === 'TIMELINE') defVal = new Date().toISOString().slice(0, 10);
+
+        const attr = `min="${f.min ?? ''}" max="${f.max ?? ''}" pattern="${escapeHtml(f.pattern || '')}" maxlength="${Number(f.length||100)}"`;
+        const label = `<label class="label">${escapeHtml(f.label)}${f.required ? ' *' : ''}</label>`;
+        if (f.type === 'select' || f.type === 'radio') {
+          const opts = String(f.options || '').split(',').map(s => s.trim()).filter(Boolean);
+          if (f.type === 'radio') return `<div class="${span}">${label}<div class="row" style="flex-wrap:wrap;gap:10px;">${opts.map(o=>`<label class="row"><input type="radio" name="${escapeHtml(f.key)}" value="${escapeHtml(o)}" ${req}/> ${escapeHtml(o)}</label>`).join('')}</div></div>`;
+          return `<div class="${span}">${label}<select name="${escapeHtml(f.key)}" ${req} class="select" ${dis}><option value="">Select...</option>${opts.map(o => `<option value="${escapeHtml(o)}" ${o === defVal ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}</select></div>`;
+        }
+        if (f.type === 'textarea') return `<div class="${span}">${label}<textarea name="${escapeHtml(f.key)}" rows="3" maxlength="${Number(f.length||100)}" ${req} ${dis} class="textarea" placeholder="Enter ${escapeHtml(f.label.toLowerCase())}..."></textarea></div>`;
+        if (f.type === 'checkbox') return `<div class="${span}"><label class="row"><input type="checkbox" name="${escapeHtml(f.key)}" ${req}/> ${escapeHtml(f.label)}</label></div>`;
+        const t = ['number','date','time','datetime-local','url','email','tel','color','range','file'].includes(f.type) ? f.type : (f.type === 'image' ? 'file' : 'text');
+        return `<div class="${span}">${label}<input type="${t}" name="${escapeHtml(f.key)}" value="${t==='file' || t==='range' || t==='color' ? '' : escapeHtml(defVal || f.defaultValue || '')}" ${attr} ${req} ${dis} class="input" placeholder="Enter ${escapeHtml(f.label.toLowerCase())}..." /></div>`;
+      };
+
+      return `
+        <form id="add-task-page-form" class="stack">
+          <div class="card stack">
+            <div class="row-between">
+              <span style="font-size:12px;font-weight:800;color:#60A5FA;">${escapeHtml(formDef.name)}</span>
+              <span class="badge badge-blue">${escapeHtml(nextTaskCode())}</span>
+            </div>
+            <div class="grid-2">
+              ${formDef.fields.map(renderField).join('')}
+            </div>
+          </div>
+
+          <!-- Integrated Add Sub-Tasks Section -->
+          <div class="card stack-sm">
+            <div class="row-between">
+              <span style="font-size:12px;font-weight:800;">Add Sub-Tasks (${state.draftSubtasks.length})</span>
+              <span style="font-size:10px;color:var(--text-muted);">Saved together with task</span>
+            </div>
+            <div class="row">
+              <input id="draft-subtask-input" type="text" class="input" placeholder="+ Add Sub-Task..." />
+              <button type="button" data-action="add-draft-subtask" class="btn btn-primary" style="flex-shrink:0;">${ICONS.plus} Add</button>
+            </div>
+            ${state.draftSubtasks.length ? `
+              <div class="stack-sm" style="margin-top:4px;">
+                ${state.draftSubtasks.map((st, idx) => `
+                  <div class="row-between" style="padding:7px 10px;border-radius:9px;background:var(--bg-input);border:1px solid var(--border);">
+                    <span style="font-size:12px;">${idx + 1}. ${escapeHtml(st)}</span>
+                    <button type="button" data-action="remove-draft-subtask" data-idx="${idx}" class="btn-icon" style="width:26px;height:26px;color:#F87171;">${ICONS.trash}</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<div style="font-size:11px;color:var(--text-dim);">No sub-tasks added yet.</div>`}
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:13px;">${ICONS.save} Save Task</button>
+        </form>
+      `;
+    }
+
+    // PAGE 4: TASK DETAILS SCREEN
+    function renderPageDetails() {
+      const vis = getVisibleTasks();
+      let t = vis.find(x => x.TASK_ID === state.selectedTaskId) || vis[0];
+      if (!t) return `<div class="card" style="text-align:center;color:var(--text-muted);padding:24px;">No visible tasks available.</div>`;
+      state.selectedTaskId = t.TASK_ID;
+
+      const ew = getEditWindowInfo(t);
+      const canEditNow = ew.allowed && ew.timeOk;
+      const subs = appData.subtasks.filter(s => s.taskId === t.TASK_ID);
+      const done = subs.filter(s => s.done).length;
+      const pct = subs.length ? Math.round((done / subs.length) * 100) : 0;
+      const formDef = getPrimaryForm();
+      const wa = safeUrl(t.WHATSAPP_LINK);
+      const gd = safeUrl(t.ATT_GOOGLE_LINK);
+
+      const renderField = (f) => {
+        if (f.show === false) return '';
+        const val = t[f.key] !== undefined ? t[f.key] : (f.defaultValue || '');
+        const role = getCurrentUser().role;
+        if (Array.isArray(f.viewRoles) && f.viewRoles.length && !f.viewRoles.includes(role)) return '';
+        const roleCanEdit = !Array.isArray(f.editRoles) || !f.editRoles.length || f.editRoles.includes(role);
+        const dis = canEditNow && !f.readOnly && roleCanEdit ? '' : 'disabled';
+        const span = f.type === 'textarea' || f.width === 'full' ? 'col-span-full' : '';
+        const label = `<label class="label">${escapeHtml(f.label)}${f.required ? ' *' : ''}</label>`;
+        const attr = `min="${f.min ?? ''}" max="${f.max ?? ''}" pattern="${escapeHtml(f.pattern || '')}" maxlength="${Number(f.length||100)}"`;
+        if (f.type === 'select' || f.type === 'radio') {
+          const opts = String(f.options || '').split(',').map(s => s.trim()).filter(Boolean);
+          if (val && !opts.includes(val)) opts.unshift(val);
+          if (f.type === 'radio') return `<div class="${span}">${label}<div class="row" style="flex-wrap:wrap;gap:10px;">${opts.map(o=>`<label class="row"><input type="radio" name="${escapeHtml(f.key)}" value="${escapeHtml(o)}" ${o===val?'checked':''} ${dis}/> ${escapeHtml(o)}</label>`).join('')}</div></div>`;
+          return `<div class="${span}">${label}<select name="${escapeHtml(f.key)}" ${dis} class="select"><option value="">Select...</option>${opts.map(o => `<option value="${escapeHtml(o)}" ${o === val ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}</select></div>`;
+        }
+        if (f.type === 'textarea') return `<div class="${span}">${label}<textarea name="${escapeHtml(f.key)}" rows="3" maxlength="${Number(f.length||100)}" ${dis} class="textarea">${escapeHtml(val)}</textarea></div>`;
+        if (f.type === 'checkbox') return `<div class="${span}"><label class="row"><input type="checkbox" name="${escapeHtml(f.key)}" ${val?'checked':''} ${dis}/> ${escapeHtml(f.label)}</label></div>`;
+        const tp = ['number','date','time','datetime-local','url','email','tel','color','range','file'].includes(f.type) ? f.type : (f.type === 'image' ? 'file' : 'text');
+        return `<div class="${span}">${label}<input type="${tp}" name="${escapeHtml(f.key)}" value="${tp==='file' || tp==='range' || tp==='color' ? '' : escapeHtml(val)}" ${attr} ${dis} class="input" /></div>`;
+      };
+
+      return `
+        <div class="stack">
+          <!-- Live Edit Window Banner -->
+          <div data-edit-timer="${escapeHtml(t.TASK_ID)}" data-timer-mode="banner"
+            style="padding:10px 12px;border-radius:12px;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:space-between;border:1px solid ${canEditNow ? 'rgba(16,185,129,0.45)' : 'rgba(239,68,68,0.45)'};background:${canEditNow ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.14)'};color:${canEditNow ? '#34D399' : '#F87171'};">
+            <span class="row">${ICONS.timer} <span>${!hasPerm('EDIT') ? 'Edit Locked (No EDIT Permission)' : escapeHtml(ew.label)}</span></span>
+            <span style="font-size:10px;opacity:0.9;">${escapeHtml(getCurrentUser().role)}</span>
+          </div>
+
+          <!-- Dynamic Task Fields Form -->
+          <form id="task-details-form" data-id="${escapeHtml(t.TASK_ID)}" class="card stack">
+            <div class="row-between">
+              <span class="badge badge-blue">${escapeHtml(t.TASK_)}</span>
+              <span style="font-size:11px;color:var(--text-muted);">Created by: ${escapeHtml(t.CREATE_BY || '-')}</span>
+            </div>
+            <div class="grid-2">
+              ${formDef.fields.map(renderField).join('')}
+            </div>
+            <div class="grid-3" style="padding-top:6px;">
+              <button type="submit" class="btn btn-emerald ${canEditNow ? '' : 'locked'}" ${canEditNow ? '' : 'disabled'}>${ICONS.save} Save</button>
+              <button type="button" data-action="quick-print-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-ghost ${hasPerm('PRINT') ? '' : 'locked'}">${ICONS.print} Print</button>
+              <button type="button" data-action="delete-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-danger ${hasPerm('DELETE') ? '' : 'locked'}">${ICONS.trash} Delete</button>
+            </div>
+          </form>
+
+          <!-- Integrated Sub-Tasks Card -->
+          <div class="card stack-sm">
+            <div class="row-between">
+              <span style="font-size:12px;font-weight:800;">Sub-Tasks (${done}/${subs.length})</span>
+              <span style="font-size:11px;font-weight:800;color:var(--emerald);">${pct}%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${pct}%;background:var(--emerald);"></div>
+            </div>
+            <div class="stack-sm" style="margin-top:4px;">
+              ${subs.length === 0 ? `<div style="font-size:11px;color:var(--text-dim);">No sub-tasks yet.</div>` : `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;min-width:450px;"><thead><tr style="color:var(--text-muted);text-align:left;"><th>Date</th><th>Status</th><th>Title</th><th>Process</th><th>Files</th><th></th></tr></thead><tbody>${subs.map(s => `
+                <tr style="border-top:1px solid var(--border-subtle);"><td style="padding:8px 4px;">${escapeHtml(s.date||'-')}</td><td><select class="select" style="padding:5px;font-size:10px;" data-action="subtask-status" data-sid="${escapeHtml(s.id)}" data-tid="${escapeHtml(t.TASK_ID)}" ${canEditNow?'':'disabled'}><option ${s.status==='Pending'?'selected':''}>Pending</option><option ${s.status==='In Progress'?'selected':''}>In Progress</option><option ${s.status==='Completed'?'selected':''}>Completed</option></select></td><td>${escapeHtml(s.title)}</td><td style="min-width:85px;"><input type="number" min="0" max="100" value="${Number(s.progress??(s.done?100:0))}" data-action="subtask-progress" data-sid="${escapeHtml(s.id)}" data-tid="${escapeHtml(t.TASK_ID)}" class="input" style="width:65px;padding:5px;" ${canEditNow?'':'disabled'} />%</td><td><button type="button" data-action="attach-subtask" data-sid="${escapeHtml(s.id)}" data-tid="${escapeHtml(t.TASK_ID)}" class="btn btn-ghost" style="padding:3px 6px;font-size:10px;">📎 ${(s.attachments||[]).length}</button></td><td><button type="button" data-action="delete-subtask" data-sid="${escapeHtml(s.id)}" data-tid="${escapeHtml(t.TASK_ID)}" class="btn-icon" ${canEditNow && hasPerm('DELETE') ? '' : 'disabled'}>${ICONS.trash}</button></td></tr>
+              `).join('')}</tbody></table></div>`}
+            </div>
+            <form id="inline-subtask-form" data-tid="${escapeHtml(t.TASK_ID)}" class="row" style="margin-top:4px;">
+              <input name="title" class="input" placeholder="+ Add Sub-Task..." ${canEditNow && hasPerm('ADD') ? '' : 'disabled'} />
+              <button type="submit" class="btn btn-primary" ${canEditNow && hasPerm('ADD') ? '' : 'disabled'}>${ICONS.plus}</button>
+            </form>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="row-between"><strong style="font-size:12px;">Task Attachments</strong><button type="button" data-action="open-add-attachment" class="btn btn-ghost">${ICONS.plus} Add</button></div>
+            ${appData.attachments.filter(a=>a.taskId===t.TASK_ID).map(a=>`<div class="row-between" style="font-size:11px;"><span>${escapeHtml(a.title)}</span><a href="${escapeHtml(safeUrl(a.url))}" target="_blank" rel="noopener">Open</a></div>`).join('') || '<span style="font-size:11px;color:var(--text-muted);">No task attachments.</span>'}
+            <div class="row-between"><strong style="font-size:12px;">Reminder & Timeline Audit</strong><button data-action="send-reminder" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-primary">🔔 Send Reminder</button></div>
+            <div style="font-size:11px;color:var(--text-muted);">Reminder count: <b>${Number(t.reminderCount||0)}</b></div>
+            ${appData.timelineHistory.filter(h=>h.taskId===t.TASK_ID).slice(0,5).map(h=>`<div style="font-size:10px;border-left:2px solid var(--amber);padding:4px 8px;">${escapeHtml(h.oldDate)} → ${escapeHtml(h.newDate)} • ${escapeHtml(h.changedBy)} • ${new Date(h.changedAt).toLocaleString()}</div>`).join('') || '<span style="font-size:10px;color:var(--text-muted);">No deadline changes recorded.</span>'}
+          </div>
+
+          <!-- Quick Links -->
+          <div class="card stack-sm">
+            <div class="label" style="margin:0;">Quick Links</div>
+            <div class="grid-2">
+              ${wa ? `<a href="${escapeHtml(wa)}" target="_blank" rel="noopener noreferrer" class="btn btn-emerald" style="text-decoration:none;">WhatsApp ${ICONS.external}</a>` : `<button disabled class="btn btn-ghost locked">No WhatsApp Link</button>`}
+              ${gd ? `<a href="${escapeHtml(gd)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-decoration:none;">Google Drive ${ICONS.external}</a>` : `<button disabled class="btn btn-ghost locked">No Drive Link</button>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 5: DASHBOARD & REPORTS
+    function renderPageDashboard() {
+      const vis = getVisibleTasks();
+      const total = vis.length;
+      const pending = vis.filter(t => t.STATUS === 'Pending').length;
+      const active = vis.filter(t => t.STATUS === 'In Progress').length;
+      const done = vis.filter(t => t.STATUS === 'Completed').length;
+
+      const groupMap = {};
+      const userMap = {};
+      vis.forEach(t => {
+        const g = t.GROUP || 'OTHER';
+        if (!groupMap[g]) groupMap[g] = { total: 0, done: 0 };
+        groupMap[g].total++;
+        if (t.STATUS === 'Completed') groupMap[g].done++;
+
+        (window.assigneesOf && assigneesOf(t).length ? assigneesOf(t) : [t.ASSIGN_TO || 'Unassigned']).forEach(a => { userMap[a] = (userMap[a] || 0) + 1; });
+      });
+
+      const colors = ['#3B82F6', '#F59E0B', '#10B981', '#8B5CF6'];
+
+      return `
+        <div class="stack">
+          <div class="card stack-sm">
+            <div class="row-between"><strong style="font-size:12px;">Custom Report Access</strong><span class="badge badge-blue">${escapeHtml(getCurrentUser().role)}</span></div>
+            <div style="font-size:11px;color:var(--text-muted);">Report visibility follows group/user scope. Admin/Developer can configure detailed report permissions in the Users & Roles module.</div>
+            <div class="row" style="flex-wrap:wrap;">${hasPerm('REPORT_EXPORT') ? '<button class="btn btn-ghost" data-action="export-report">Export Visible Tasks CSV</button>' : '<span class="badge badge-gray">Export restricted</span>'}${hasPerm('REPORT_CONFIG') ? '<button class="btn btn-ghost" data-action="go-users">Report Permissions</button>' : ''}</div>
+          </div>
+          <div class="row-between">
+            <span class="badge ${canSeeAllGroups() ? 'badge-blue' : 'badge-amber'}">
+              ${canSeeAllGroups() ? 'All Groups View (' + escapeHtml(getCurrentUser().role) + ')' : 'Own Group View (' + escapeHtml(getCurrentUser().group) + ' Only)'}
+            </span>
+          </div>
+
+          <div class="grid-4">
+            <div class="card" data-action="dash-drill" data-kind="status" data-val="ALL" style="text-align:center;padding:10px 6px;cursor:pointer;">
+              <div style="font-size:10px;color:var(--text-muted);font-weight:700;">Total</div>
+              <div style="font-size:20px;font-weight:800;margin-top:2px;">${total}</div>
+            </div>
+            <div class="card" data-action="dash-drill" data-kind="status" data-val="Pending" style="text-align:center;padding:10px 6px;cursor:pointer;">
+              <div style="font-size:10px;color:var(--amber);font-weight:700;">Pending</div>
+              <div style="font-size:20px;font-weight:800;color:var(--amber);margin-top:2px;">${pending}</div>
+            </div>
+            <div class="card" data-action="dash-drill" data-kind="status" data-val="In Progress" style="text-align:center;padding:10px 6px;cursor:pointer;">
+              <div style="font-size:10px;color:#60A5FA;font-weight:700;">Active</div>
+              <div style="font-size:20px;font-weight:800;color:#60A5FA;margin-top:2px;">${active}</div>
+            </div>
+            <div class="card" data-action="dash-drill" data-kind="status" data-val="Completed" style="text-align:center;padding:10px 6px;cursor:pointer;">
+              <div style="font-size:10px;color:var(--emerald);font-weight:700;">Done</div>
+              <div style="font-size:20px;font-weight:800;color:var(--emerald);margin-top:2px;">${done}</div>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="row-between"><div style="font-size:13px;font-weight:800;">Group-Wise Performance</div><span class="hint" style="font-size:10.5px;">Tap to open</span></div>
+            ${Object.entries(groupMap).map(([grp, stat], i) => {
+              const pct = total ? Math.round((stat.total / total) * 100) : 0;
+              return `
+                <div data-action="dash-drill" data-kind="group" data-val="${escapeHtml(grp)}" style="cursor:pointer;padding:4px 2px;border-radius:8px;">
+                  <div class="row-between" style="font-size:11px;margin-bottom:4px;">
+                    <span style="font-weight:700;">${escapeHtml(grp)} Group</span>
+                    <span style="color:var(--text-muted);">${stat.total} tasks (${pct}%) ›</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${pct}%;background:${colors[i % colors.length]};"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="card stack-sm">
+            <div class="row-between"><div style="font-size:13px;font-weight:800;">User-Wise Summary</div><span class="hint" style="font-size:10.5px;">Tap to open</span></div>
+            ${Object.entries(userMap).map(([usr, cnt]) => {
+              const pct = total ? Math.round((cnt / total) * 100) : 0;
+              return `
+                <div data-action="dash-drill" data-kind="user" data-val="${escapeHtml(usr)}" style="cursor:pointer;padding:4px 2px;border-radius:8px;">
+                  <div class="row-between" style="font-size:11px;margin-bottom:4px;">
+                    <span>${escapeHtml(usr)}</span>
+                    <span style="font-weight:700;color:#60A5FA;">${cnt} tasks ›</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${pct}%;background:var(--primary-hover);"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="card" style="border-color:rgba(59,130,246,0.35);background:rgba(37,99,235,0.08);">
+            <div style="font-size:11px;font-weight:800;color:#60A5FA;margin-bottom:4px;">Report Scope Policy</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.45;">
+              <strong>User:</strong> Own & Own Group reports only.<br/>
+              <strong>HOD, Main Group, Admin & Developer:</strong> Full visibility across all groups and users.
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 6: ACTIVITY LOGS
+    function renderPageLogs() {
+      const vis = getVisibleLogs();
+      const q = state.filters.logSearch.trim().toLowerCase();
+      const filtered = vis.filter(l => {
+        if (state.filters.logAction !== 'ALL' && l.action !== state.filters.logAction) return false;
+        if (q && !`${l.user} ${l.action} ${l.detail} ${l.time}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const actions = ['ALL', 'ADDED', 'EDITED', 'DELETED', 'PRINTED', 'SETTINGS'];
+      const badgeMap = { ADDED: 'badge-emerald', EDITED: 'badge-blue', DELETED: 'badge-red', PRINTED: 'badge-purple', SETTINGS: 'badge-amber' };
+
+      return `
+        <div class="stack">
+          <div class="row">
+            <div class="search-wrap" style="flex:1;">
+              ${ICONS.search}
+              <input id="log-search-input" class="input" value="${escapeHtml(state.filters.logSearch)}" placeholder="Search activity logs..." />
+            </div>
+            <button data-action="export-logs-csv" class="btn btn-ghost" title="Export Logs CSV">${ICONS.download} CSV</button>
+          </div>
+
+          <div class="chip-row">
+            ${actions.map(a => `<button data-action="filter-log-action" data-val="${a}" class="chip ${state.filters.logAction === a ? 'active' : ''}">${a}</button>`).join('')}
+          </div>
+
+          <div class="stack-sm">
+            ${filtered.length === 0 ? `<div class="card" style="text-align:center;color:var(--text-muted);font-size:12px;">No activity logs found.</div>` : filtered.map(l => `
+              <div class="card stack-sm" style="gap:5px;padding:11px;">
+                <div class="row-between">
+                  <span style="font-size:12px;font-weight:800;">${escapeHtml(l.user)}</span>
+                  <span class="badge ${badgeMap[l.action] || 'badge-gray'}">${escapeHtml(l.action)}</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-main);">${escapeHtml(l.detail)}</div>
+                <div style="font-size:10px;color:var(--text-dim);">${escapeHtml(l.time)} • ${escapeHtml(l.group)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 7: ATTACHMENTS
+    function renderPageAttachments() {
+      const vis = getVisibleAttachments();
+      const q = state.filters.attSearch.trim().toLowerCase();
+      const filtered = vis.filter(a => {
+        if (state.filters.attType !== 'ALL' && a.type !== state.filters.attType) return false;
+        if (q && !`${a.title} ${a.taskCode} ${a.type}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const types = ['ALL', 'WhatsApp', 'Google Drive', 'Files'];
+      const typeColor = { 'WhatsApp': 'badge-emerald', 'Google Drive': 'badge-blue', 'Files': 'badge-amber' };
+
+      return `
+        <div class="stack">
+          <div class="search-wrap">
+            ${ICONS.search}
+            <input id="att-search-input" class="input" value="${escapeHtml(state.filters.attSearch)}" placeholder="Search attachments..." />
+          </div>
+
+          <div class="chip-row">
+            ${types.map(tp => `<button data-action="filter-att-type" data-val="${tp}" class="chip ${state.filters.attType === tp ? 'active' : ''}">${tp}</button>`).join('')}
+          </div>
+
+          <div class="stack-sm">
+            ${filtered.length === 0 ? `<div class="card" style="text-align:center;color:var(--text-muted);font-size:12px;">No attachments found.</div>` : filtered.map(a => {
+              const link = safeUrl(a.url);
+              return `
+                <div class="card row-between">
+                  <div style="min-width:0;flex:1;">
+                    <div class="row" style="gap:6px;margin-bottom:4px;">
+                      <span class="badge ${typeColor[a.type] || 'badge-gray'}">${escapeHtml(a.type)}</span>
+                      <span style="font-size:10px;color:var(--text-muted);font-weight:700;">${escapeHtml(a.taskCode)}</span>
+                    </div>
+                    <div style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.title)}</div>
+                    <div style="font-size:10px;color:var(--text-dim);margin-top:2px;">${escapeHtml(a.meta)}</div>
+                  </div>
+                  ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="text-decoration:none;flex-shrink:0;">Open ${ICONS.external}</a>` : `<button disabled class="btn btn-ghost locked">Invalid</button>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <button data-action="open-add-attachment" class="fab ${hasPerm('ADD') ? '' : 'locked'}">
+            ${hasPerm('ADD') ? ICONS.plus : ICONS.lock} Add Attachment
+          </button>
+        </div>
+      `;
+    }
+
+    // PAGE 8: PRINT CENTER
+    function renderPagePrint() {
+      const vis = getVisibleTasks();
+      const canPrint = hasPerm('PRINT');
+      const previewHtml = buildPrintDocumentHtml();
+      const cards = [
+        { id: 'slip', label: 'Task Slip', icon: 'list' },
+        { id: 'group', label: 'Group Report', icon: 'users' },
+        { id: 'logs', label: 'Audit Logs', icon: 'logs' }
+      ];
+
+      return `
+        <div class="stack">
+          <div class="grid-3">
+            ${cards.map(c => `
+              <button data-action="set-print-type" data-val="${c.id}" class="card" style="text-align:center;cursor:pointer;padding:12px 6px;border-color:${state.printType === c.id ? 'var(--primary-hover)' : 'var(--border)'};background:${state.printType === c.id ? 'rgba(37,99,235,0.16)' : 'var(--bg-card)'};color:var(--text-main);">
+                <div style="margin-bottom:5px;color:${state.printType === c.id ? '#60A5FA' : 'var(--text-muted)'};">${ICONS[c.icon]}</div>
+                <div style="font-size:11px;font-weight:800;">${c.label}</div>
+              </button>
+            `).join('')}
+          </div>
+
+          ${state.printType === 'slip' ? `
+            <div>
+              <label class="label">Select Task for Slip</label>
+              <select id="print-task-select" class="select">
+                ${vis.map(t => `<option value="${escapeHtml(t.TASK_ID)}" ${t.TASK_ID === state.printTaskId ? 'selected' : ''}>${escapeHtml(t.TASK_)} — ${escapeHtml(t.TASK)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+
+          <div class="print-slip-box">
+            ${previewHtml}
+          </div>
+
+          <div class="stack-sm">
+            <button data-action="do-print" class="btn btn-primary ${canPrint ? '' : 'locked'}" style="width:100%;padding:11px;">${canPrint ? ICONS.print : ICONS.lock} Print / Save PDF</button>
+            <button data-action="download-print-html" class="btn btn-ghost ${canPrint ? '' : 'locked'}" style="width:100%;padding:10px;">${ICONS.download} Download HTML</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 9: USERS, ROLES & EDIT TIMER MATRIX
+    function renderPageUsers() {
+      const curr = getCurrentUser();
+      const canAdd = hasPerm('ADD');
+      const canEdit = hasPerm('EDIT');
+
+      const limits = [
+        ['User', '5 Min'],
+        ['HOD', '1 Day'],
+        ['Main Group', '1 Week'],
+        ['Admin', '1 Month'],
+        ['Developer', 'Anytime']
+      ];
+
+      return `
+        <div class="stack">
+          <!-- Task Edit Time Limits Reference Card -->
+          <div class="card stack-sm">
+            <div class="row-between">
+              <span class="label" style="margin:0;">Task Edit Time Limits</span>
+              <button data-action="open-create-user" class="btn btn-primary ${canAdd ? '' : 'locked'}" style="padding:5px 10px;font-size:11px;">${canAdd ? ICONS.plus : ICONS.lock} Create User</button>
+            </div>
+            ${limits.map(([role, val]) => `
+              <div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border-subtle);font-size:12px;">
+                <span style="font-weight:700;">${role}</span>
+                <span style="font-weight:800;color:${role === 'Developer' ? '#34D399' : '#60A5FA'};">${val}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Quick Switch User Bar -->
+          <div class="card stack-sm">
+            <div class="label" style="margin:0;">Quick Switch Active User (Test Scope & Timers)</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${appData.users.map(u => `
+                <button data-action="switch-user" data-uid="${escapeHtml(u.id)}" class="chip ${u.id === curr.id ? 'active' : ''}">
+                  ${escapeHtml(u.username)} (${escapeHtml(u.role)})
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Live Permissions Matrix -->
+          <div class="card" style="padding:0;overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--border);color:var(--text-muted);text-transform:uppercase;font-size:10px;">
+                  <th style="padding:10px;text-align:left;">User / Role</th>
+                  <th style="padding:8px;text-align:center;">ADD</th>
+                  <th style="padding:8px;text-align:center;">PRINT</th>
+                  <th style="padding:8px;text-align:center;">EDIT</th>
+                  <th style="padding:8px;text-align:center;">DEL</th>
+                  <th style="padding:8px;text-align:center;">R-VIEW</th><th style="padding:8px;text-align:center;">R-EXPORT</th><th style="padding:8px;text-align:center;">R-ADMIN</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${appData.users.map(u => {
+                  const sw = (p) => `<button data-action="toggle-perm" data-uid="${escapeHtml(u.id)}" data-perm="${p}" class="switch-btn ${u.perms[p] ? 'on' : 'off'} ${canEdit ? '' : 'locked'}" title="Toggle ${p}"><span class="switch-knob"></span></button>`;
+                  return `
+                    <tr style="border-bottom:1px solid var(--border-subtle);">
+                      <td style="padding:9px 10px;">
+                        <div style="font-weight:800;">${escapeHtml(u.fullName)}</div>
+                        <div style="font-size:10px;color:var(--text-muted);">${escapeHtml(u.role)} • ${escapeHtml(u.group)}</div>
+                      </td>
+                      <td style="padding:6px;text-align:center;">${sw('ADD')}</td>
+                      <td style="padding:6px;text-align:center;">${sw('PRINT')}</td>
+                      <td style="padding:6px;text-align:center;">${sw('EDIT')}</td>
+                      <td style="padding:6px;text-align:center;">${sw('DELETE')}</td>
+                      <td style="padding:6px;text-align:center;">${sw('REPORT_VIEW')}</td><td style="padding:6px;text-align:center;">${sw('REPORT_EXPORT')}</td><td style="padding:6px;text-align:center;">${sw('REPORT_CONFIG')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPageNotifications() {
+      const items = appData.notifications || [];
+      const overdue = getVisibleTasks().filter(t => t.TIMELINE && t.TIMELINE < new Date().toISOString().slice(0,10) && t.STATUS !== 'Completed');
+      return `<div class="stack"><div class="card stack-sm"><strong>Due & Overdue Tasks</strong>${overdue.map(t=>`<div class="row-between"><span style="font-size:11px;">${escapeHtml(t.TASK_)} • ${escapeHtml(t.TASK)}</span><span class="badge badge-red">Overdue</span></div>`).join('') || '<span style="font-size:11px;color:var(--text-muted);">No overdue tasks in your scope.</span>'}</div><div class="card stack-sm"><strong>Notification History</strong>${items.map(n=>`<div style="padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:11px;"><b>${escapeHtml(n.title)}</b><div>${escapeHtml(n.message)}</div><span style="color:var(--text-muted);">${new Date(n.createdAt).toLocaleString()}</span></div>`).join('') || '<span style="font-size:11px;color:var(--text-muted);">No notifications yet.</span>'}</div></div>`;
+    }
+
+    // PAGE 10: FORM & FIELD SETTINGS (Admin & Developer Only)
+    function renderPageSettings() {
+      const canSave = isAdminOrDev();
+      const selForm = appData.forms.find(f => f.id === state.selectedFormId) || appData.forms[0];
+      state.selectedFormId = selForm.id;
+
+      return `
+        <div class="stack">
+          <!-- Amber-Gold Admin & Developer Guard Banner -->
+          <div style="padding:10px 12px;border-radius:12px;border:1px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.14);color:#FBBF24;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="row">${ICONS.lock} <span>Save Allowed: Admin & Developer Only</span></span>
+            <span class="badge ${canSave ? 'badge-emerald' : 'badge-red'}">${canSave ? 'Unlocked' : 'Locked'}</span>
+          </div>
+
+          <!-- Form Selector & Form CRUD -->
+          <div class="card stack-sm">
+            <label class="label" style="margin:0;">Select Dynamic Form</label>
+            <select id="settings-form-select" class="select">
+              ${appData.forms.map(f => `<option value="${escapeHtml(f.id)}" ${f.id === selForm.id ? 'selected' : ''}>${escapeHtml(f.name)}${f.isPrimary ? ' (Primary)' : ''}</option>`).join('')}
+            </select>
+            <div class="grid-3">
+              <button data-action="new-form" class="btn btn-ghost ${canSave ? '' : 'locked'}">${ICONS.plus} New Form</button>
+              <button data-action="edit-form" data-fid="${escapeHtml(selForm.id)}" class="btn btn-ghost ${canSave ? '' : 'locked'}">${ICONS.edit} Edit</button>
+              <button data-action="delete-form" data-fid="${escapeHtml(selForm.id)}" class="btn btn-danger ${canSave && !selForm.isPrimary ? '' : 'locked'}">${ICONS.trash} Delete</button>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <strong style="font-size:12px;">Cloud Integrations</strong>
+            <div class="row-between" style="font-size:11px;"><span>Google Sheets • New spreadsheet</span><span class="badge badge-amber">Not connected</span></div>
+            <div class="row-between" style="font-size:11px;"><span>Google Drive • Attachments folder</span><span class="badge badge-amber">Not connected</span></div>
+            <div class="row-between" style="font-size:11px;"><span>Android / WhatsApp / Email alerts</span><span class="badge badge-amber">Setup required</span></div>
+            <div style="font-size:10px;color:var(--text-muted);">Connectors require Google OAuth, a Drive folder, WhatsApp Business API and email delivery credentials. This preview records data locally until configured.</div>
+            <button data-action="export-backup" class="btn btn-ghost">${ICONS.download} Export Data Backup (JSON)</button>
+          </div>
+          <!-- Dynamic Fields List -->
+          <div class="stack-sm">
+            ${selForm.fields.map((fld, idx) => `
+              <div class="card row-between" style="padding:10px 12px;">
+                <div class="row" style="min-width:0;flex:1;">
+                  <div class="row" style="gap:3px;">
+                    <button data-action="move-field" data-fid="${escapeHtml(selForm.id)}" data-idx="${idx}" data-dir="-1" class="btn-icon" style="width:26px;height:26px;" ${canSave && idx > 0 ? '' : 'disabled'}>${ICONS.up}</button>
+                    <button data-action="move-field" data-fid="${escapeHtml(selForm.id)}" data-idx="${idx}" data-dir="1" class="btn-icon" style="width:26px;height:26px;" ${canSave && idx < selForm.fields.length - 1 ? '' : 'disabled'}>${ICONS.down}</button>
+                  </div>
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(fld.label)}</div>
+                    <div style="font-size:10px;color:var(--text-muted);">${escapeHtml(fld.key)} • ${escapeHtml(fld.type.toUpperCase())} • Len ${fld.length||100} • ${fld.show===false?'Hidden':'Shown'}${fld.required ? ' • REQ' : ''}${fld.readOnly?' • Read-only':''}</div>
+                  </div>
+                </div>
+                <div class="row" style="gap:4px;flex-shrink:0;">
+                  <button data-action="edit-field" data-fid="${escapeHtml(selForm.id)}" data-field-id="${escapeHtml(fld.id)}" class="btn-icon" style="width:28px;height:28px;color:#60A5FA;" ${canSave ? '' : 'disabled'}>${ICONS.edit}</button>
+                  <button data-action="delete-field" data-fid="${escapeHtml(selForm.id)}" data-field-id="${escapeHtml(fld.id)}" class="btn-icon" style="width:28px;height:28px;color:#F87171;" ${canSave ? '' : 'disabled'}>${ICONS.trash}</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="grid-2">
+            <button data-action="add-field" data-fid="${escapeHtml(selForm.id)}" class="btn btn-ghost ${canSave ? '' : 'locked'}" style="padding:11px;">${ICONS.plus} Add Field</button>
+            <button data-action="save-settings" class="btn btn-primary ${canSave ? '' : 'locked'}" style="padding:11px;">${ICONS.save} Save Settings</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       8. SHELL, SIDE TAB MENU & MASTER RENDERER (Focus-Preserving)
+       ========================================================================= */
+    function renderSideMenuContent() {
+      const u = getCurrentUser();
+      return `
+        <div class="drawer-profile">
+          <div class="avatar-circle">${escapeHtml(getInitials(u.fullName))}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(u.fullName)}</div>
+            <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(u.role)} • ${escapeHtml(u.group)}</div>
+          </div>
+        </div>
+        <nav class="drawer-nav">
+          ${SIDE_TABS.map(tab => `
+            <button data-action="go-screen" data-screen="${tab.id}" class="drawer-item ${state.screen === tab.id ? 'active' : ''}">
+              <span class="drawer-item-left">${ICONS[tab.icon]} <span>${escapeHtml(tab.label)}</span></span>
+              ${tab.lockedIcon ? `<span style="color:var(--amber);">${ICONS.lock}</span>` : ''}
+            </button>
+          `).join('')}
+        </nav>
+        <div class="drawer-footer">
+          <button data-action="logout" class="btn btn-danger" style="width:100%;">${ICONS.logout} Logout / Login Screen</button>
+        </div>
+      `;
+    }
+
+    function getScreenTitle() {
+      const map = {
+        login: 'Sign In', tasks: 'Task List', 'add-task': 'Add New Task', details: 'Task Details',
+        dashboard: 'Dashboard & Reports', logs: 'Activity Logs', attachments: 'Attachments',
+        print: 'Print Center', users: 'Users & Roles', settings: 'Form & Field Settings'
+      };
+      return map[state.screen] || 'TASKOO';
+    }
+
+    function renderActiveScreen() {
+      switch (state.screen) {
+        case 'login': return renderPageLogin();
+        case 'tasks': return renderPageTasks();
+        case 'add-task': return renderPageAddTask();
+        case 'details': return renderPageDetails();
+        case 'dashboard': return renderPageDashboard();
+        case 'logs': return renderPageLogs();
+        case 'attachments': return renderPageAttachments();
+        case 'print': return renderPagePrint();
+        case 'users': return renderPageUsers();
+        case 'settings': return renderPageSettings();
+      case 'notifications': return renderPageNotifications();
+        default: return renderPageTasks();
+      }
+    }
+
+    function renderTopBar() {
+      const u = getCurrentUser();
+      document.getElementById('top-bar').innerHTML = `
+        <div class="brand-group">
+          <div class="brand-logo">T</div>
+          <div>
+            <div class="brand-title">TASKOO</div>
+            <div class="brand-sub">10-Screen APK • ${escapeHtml(u.fullName)} (${escapeHtml(u.role)})</div>
+          </div>
+        </div>
+
+        <div class="mode-switcher">
+          <button data-action="set-mode" data-mode="apk" class="mode-btn ${state.viewMode === 'apk' ? 'active' : ''}">${ICONS.phone} Mobile APK</button>
+          <button data-action="set-mode" data-mode="full" class="mode-btn ${state.viewMode === 'full' ? 'active' : ''}">${ICONS.monitor} Full Screen</button>
+          <button data-action="set-mode" data-mode="overview" class="mode-btn ${state.viewMode === 'overview' ? 'active' : ''}">${ICONS.grid} All 10 Screens</button>
+        </div>
+
+        <div class="top-actions">
+          <button data-action="toggle-theme" class="btn btn-ghost" title="Toggle Dark/Light Theme">${state.theme === 'dark' ? ICONS.sun : ICONS.moon}</button>
+          <button data-action="export-tasks-csv" class="btn btn-ghost">${ICONS.download} CSV</button>
+          <button data-action="reset-demo" class="btn btn-danger">${ICONS.refresh} Reset</button>
+        </div>
+      `;
+    }
+
+    function render() {
+      document.documentElement.setAttribute('data-theme', state.theme);
+
+      // Preserve search input focus & caret across live filtering
+      const ae = document.activeElement;
+      const focusId = (ae && ['task-search-input', 'log-search-input', 'att-search-input'].includes(ae.id)) ? ae.id : null;
+      const caret = focusId ? ae.selectionStart : null;
+
+      renderTopBar();
+      const stage = document.getElementById('main-stage');
+
+      if (state.viewMode === 'overview') {
+        stage.innerHTML = `
+          <div class="overview-wrap">
+            <div class="row-between" style="flex-wrap:wrap;">
+              <div>
+                <div style="font-size:18px;font-weight:800;">All 10 Screens — TASKOO Task Management App</div>
+                <div style="font-size:12px;color:var(--text-muted);">Tap any screen card to launch it inside the Mobile APK preview.</div>
+              </div>
+              <span class="badge badge-blue">v7.0 • Dark-Mode APK</span>
+            </div>
+            <div class="overview-grid">
+              ${ALL_10_SCREENS.map(s => `
+                <button data-action="launch-overview" data-screen="${s.id}" class="overview-card">
+                  <div class="row-between">
+                    <span class="badge badge-blue">${s.num}</span>
+                    <span style="color:#60A5FA;">${ICONS[s.icon]}</span>
+                  </div>
+                  <div>
+                    <div style="font-size:14px;font-weight:800;">${escapeHtml(s.title)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:4px;line-height:1.45;">${escapeHtml(s.desc)}</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.viewMode === 'full') {
+        stage.innerHTML = `
+          <div class="full-shell">
+            <aside class="full-sidebar">${renderSideMenuContent()}</aside>
+            <section class="full-content">
+              <div class="app-header">
+                <div class="app-header-left">
+                  ${state.screen === 'add-task' || state.screen === 'details' ? `<button data-action="go-screen" data-screen="tasks" class="btn-icon">${ICONS.back}</button>` : ''}
+                  <div class="app-header-title">${escapeHtml(getScreenTitle())}</div>
+                </div>
+                <div class="app-header-right">
+                  <span class="badge badge-blue">${escapeHtml(getCurrentUser().role)}</span>
+                </div>
+              </div>
+              <div class="screen-scroll">${renderActiveScreen()}</div>
+            </section>
+          </div>
+        `;
+      } else {
+        const showBack = state.screen === 'add-task' || state.screen === 'details';
+        stage.innerHTML = `
+          <div class="apk-frame">
+            <div class="apk-statusbar">
+              <span>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              <div class="apk-notch"></div>
+              <span>5G • 98%</span>
+            </div>
+            ${state.screen !== 'login' ? `
+              <div class="app-header">
+                <div class="app-header-left">
+                  ${showBack
+                    ? `<button data-action="go-screen" data-screen="tasks" class="btn-icon">${ICONS.back}</button>`
+                    : `<button data-action="open-drawer" class="btn-icon">${ICONS.menu}</button>`}
+                  <div class="app-header-title">${escapeHtml(getScreenTitle())}</div>
+                </div>
+                <div class="app-header-right">
+                  <button data-action="go-screen" data-screen="users" class="badge badge-blue" style="cursor:pointer;">${escapeHtml(getCurrentUser().role)}</button>
+                </div>
+              </div>
+            ` : ''}
+            <div class="screen-scroll">${renderActiveScreen()}</div>
+            ${state.drawerOpen ? `
+              <div id="drawer-backdrop" class="drawer-backdrop">
+                <div class="drawer-panel">${renderSideMenuContent()}</div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      if (focusId) {
+        const el = document.getElementById(focusId);
+        if (el) {
+          el.focus();
+          try { if (caret !== null) el.setSelectionRange(caret, caret); } catch (e) {}
+        }
+      }
+    }
+
+    /* =========================================================================
+       9. LIVE 1-SECOND EDIT COUNTDOWN UPDATER (No Page Re-Render!)
+       ========================================================================= */
+    setInterval(() => {
+      const nodes = document.querySelectorAll('[data-edit-timer]');
+      nodes.forEach(node => {
+        const tid = node.getAttribute('data-edit-timer');
+        const mode = node.getAttribute('data-timer-mode');
+        const t = appData.tasks.find(x => x.TASK_ID === tid);
+        if (!t) return;
+        const ew = getEditWindowInfo(t);
+        if (mode === 'short') {
+          node.textContent = ew.short;
+          node.className = `badge ${ew.timeOk ? 'badge-emerald' : 'badge-gray'}`;
+        } else if (mode === 'banner') {
+          const span = node.querySelector('span span');
+          if (span) span.textContent = !hasPerm('EDIT') ? 'Edit Locked (No EDIT Permission)' : ew.label;
+        }
+      });
+    }, 1000);
+
+    /* =========================================================================
+       10. GLOBAL EVENT DELEGATION (Clicks, Submits, Inputs, Changes, Escape)
+       ========================================================================= */
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'modal-backdrop') { closeModal(); return; }
+      if (e.target && e.target.id === 'drawer-backdrop') { state.drawerOpen = false; render(); return; }
+
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const act = btn.dataset.action;
+
+      switch (act) {
+        case 'set-mode':
+          state.viewMode = btn.dataset.mode;
+          state.drawerOpen = false;
+          render();
+          break;
+        case 'toggle-theme':
+          state.theme = state.theme === 'dark' ? 'light' : 'dark';
+          render();
+          break;
+        case 'open-drawer':
+          state.drawerOpen = true;
+          render();
+          break;
+        case 'go-screen':
+          state.screen = btn.dataset.screen;
+          state.drawerOpen = false;
+          render();
+          break;
+        case 'launch-overview':
+          state.screen = btn.dataset.screen;
+          state.viewMode = 'apk';
+          state.drawerOpen = false;
+          render();
+          break;
+        case 'logout':
+          state.screen = 'login';
+          state.drawerOpen = false;
+          render();
+          break;
+        case 'toggle-login-pass':
+          state.showLoginPass = !state.showLoginPass;
+          render();
+          break;
+        case 'quick-login': {
+          const u = appData.users.find(x => x.id === btn.dataset.uid);
+          if (!u) return;
+          state.currentUserId = u.id;
+          state.screen = 'tasks';
+          showToast(`Signed in as ${u.fullName} (${u.role})`, 'info');
+          render();
+          break;
+        }
+        case 'close-modal':
+          closeModal();
+          break;
+        case 'confirm-ok':
+          if (typeof confirmHandler === 'function') confirmHandler();
+          closeModal();
+          break;
+        case 'export-tasks-csv':
+          exportTasksCsv();
+          break;
+        case 'export-logs-csv':
+          exportLogsCsv();
+          break;
+        case 'reset-demo':
+          openConfirm('Reset Demo Data?', 'Restore all 5 demo tasks, 5 roles, sub-tasks, attachments, logs and dynamic forms?', 'Reset Now', () => {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
+            const fresh = buildSeedData();
+            Object.assign(appData, fresh);
+            state.currentUserId = 'U-1';
+            state.selectedTaskId = appData.tasks[0].TASK_ID;
+            state.printTaskId = appData.tasks[0].TASK_ID;
+            state.selectedFormId = appData.forms[0].id;
+            saveData();
+            showToast('Demo data restored!', 'info');
+            render();
+          });
+          break;
+        case 'filter-task-status':
+          state.filters.taskStatus = btn.dataset.val;
+          render();
+          break;
+        case 'filter-task-group':
+          state.filters.taskGroup = btn.dataset.val;
+          render();
+          break;
+        case 'filter-log-action':
+          state.filters.logAction = btn.dataset.val;
+          render();
+          break;
+        case 'filter-att-type':
+          state.filters.attType = btn.dataset.val;
+          render();
+          break;
+        case 'go-add-task':
+          if (!requirePerm('ADD')) return;
+          state.draftSubtasks = [];
+          state.screen = 'add-task';
+          render();
+          break;
+        case 'add-draft-subtask': {
+          const inp = document.getElementById('draft-subtask-input');
+          const val = inp ? inp.value.trim() : '';
+          if (!val) return;
+          state.draftSubtasks.push(val);
+          render();
+          break;
+        }
+        case 'remove-draft-subtask': {
+          const idx = parseInt(btn.dataset.idx, 10);
+          if (!isNaN(idx)) state.draftSubtasks.splice(idx, 1);
+          render();
+          break;
+        }
+        case 'send-reminder': {
+          const task = appData.tasks.find(x => x.TASK_ID === btn.dataset.id); if (task) sendReminder(task); break;
+        }
+        case 'attach-subtask': openSubtaskAttachmentModal(btn.dataset.tid, btn.dataset.sid); break;
+        case 'open-task':
+          state.selectedTaskId = btn.dataset.id;
+          state.screen = 'details';
+          render();
+          break;
+        case 'quick-print-task':
+          if (!requirePerm('PRINT')) return;
+          state.printType = 'slip';
+          state.printTaskId = btn.dataset.id;
+          state.screen = 'print';
+          render();
+          break;
+        case 'delete-task': {
+          if (!requirePerm('DELETE')) return;
+          const t = appData.tasks.find(x => x.TASK_ID === btn.dataset.id);
+          if (!t) return;
+          openConfirm('Delete Task?', `Permanently delete ${t.TASK_} (${t.TASK})?`, 'Delete', () => {
+            appData.tasks = appData.tasks.filter(x => x.TASK_ID !== t.TASK_ID);
+            appData.subtasks = appData.subtasks.filter(s => s.taskId !== t.TASK_ID);
+            addLog('DELETED', `Deleted task ${t.TASK_} (${t.TASK})`);
+            saveData();
+            state.screen = 'tasks';
+            showToast(`Deleted ${t.TASK_}`, 'info');
+            render();
+          });
+          break;
+        }
+        case 'delete-subtask': {
+          if (!requirePerm('DELETE')) return;
+          const t = appData.tasks.find(x => x.TASK_ID === btn.dataset.tid);
+          if (!t || !getEditWindowInfo(t).timeOk) { showToast('Edit window expired.', 'error'); return; }
+          appData.subtasks = appData.subtasks.filter(s => s.id !== btn.dataset.sid);
+          addLog('DELETED', `Removed sub-task from ${t.TASK_}`);
+          saveData();
+          render();
+          break;
+        }
+        case 'open-add-attachment':
+          openAddAttachmentModal();
+          break;
+        case 'export-report': exportTasksCsv(); break;
+        case 'go-users': state.screen = 'users'; render(); break;
+        case 'set-print-type':
+          state.printType = btn.dataset.val;
+          render();
+          break;
+        case 'do-print': {
+          if (!requirePerm('PRINT')) return;
+          document.getElementById('print-area').innerHTML = buildPrintDocumentHtml();
+          addLog('PRINTED', `Printed ${state.printType.toUpperCase()} document`);
+          try { window.print(); } catch (err) { showToast('Use Download HTML button.', 'error'); }
+          break;
+        }
+        case 'download-print-html': {
+          if (!requirePerm('PRINT')) return;
+          const doc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>TASKOO Print</title></head><body style="font-family:Arial,sans-serif;padding:20px;">${buildPrintDocumentHtml()}</body></html>`;
+          addLog('PRINTED', `Downloaded ${state.printType.toUpperCase()} HTML`);
+          downloadFile(`taskoo_${state.printType}.html`, doc, 'text/html;charset=utf-8;');
+          break;
+        }
+        case 'open-create-user':
+          openCreateUserModal();
+          break;
+        case 'switch-user': {
+          const u = appData.users.find(x => x.id === btn.dataset.uid);
+          if (!u) return;
+          state.currentUserId = u.id;
+          showToast(`Switched to ${u.fullName} (${u.role})`, 'info');
+          render();
+          break;
+        }
+        case 'toggle-perm': {
+          if (!requirePerm('EDIT')) return;
+          const u = appData.users.find(x => x.id === btn.dataset.uid);
+          const p = btn.dataset.perm;
+          if (!u || !p) return;
+          u.perms[p] = !u.perms[p];
+          addLog('SETTINGS', `Set ${p}=${u.perms[p] ? 'ON' : 'OFF'} for ${u.fullName}`);
+          saveData();
+          render();
+          break;
+        }
+        case 'new-form':
+          openFormModal(null);
+          break;
+        case 'edit-form':
+          openFormModal(btn.dataset.fid);
+          break;
+        case 'delete-form': {
+          if (!requireAdminOrDev()) return;
+          const f = appData.forms.find(x => x.id === btn.dataset.fid);
+          if (!f || f.isPrimary) { showToast('Cannot delete Primary Form.', 'error'); return; }
+          openConfirm('Delete Form?', `Delete dynamic form "${f.name}"?`, 'Delete', () => {
+            appData.forms = appData.forms.filter(x => x.id !== f.id);
+            state.selectedFormId = appData.forms[0].id;
+            addLog('SETTINGS', `Deleted form "${f.name}"`);
+            saveData();
+            showToast(`Deleted "${f.name}"`, 'info');
+            render();
+          });
+          break;
+        }
+        case 'add-field':
+          openFieldModal(btn.dataset.fid, null);
+          break;
+        case 'edit-field':
+          openFieldModal(btn.dataset.fid, btn.dataset.fieldId);
+          break;
+        case 'duplicate-field-current': {
+          const editor = document.getElementById('field-editor');
+          if (!editor || !requireAdminOrDev()) return;
+          const sourceForm = appData.forms.find(x => x.id === editor.dataset.fid);
+          const sourceField = sourceForm && sourceForm.fields.find(x => x.id === editor.dataset.fieldId);
+          if (!sourceField) return;
+          const copy = JSON.parse(JSON.stringify(sourceField));
+          copy.id = 'FLD-' + Date.now(); copy.key = (copy.key + '_COPY').slice(0,60); copy.label = copy.label + ' (Copy)';
+          while (sourceForm.fields.some(x => x.key === copy.key)) copy.key = (copy.key + '_2').slice(0,60);
+          sourceForm.fields.push(copy); addLog('SETTINGS', `Duplicated field ${sourceField.key} as ${copy.key} in ${sourceForm.name}`);
+          saveData(); closeModal(); showToast('Field duplicated. Review and edit the copied field.', 'success'); render();
+          break;
+        }
+        case 'delete-field': {
+          if (!requireAdminOrDev()) return;
+          const f = appData.forms.find(x => x.id === btn.dataset.fid);
+          if (!f) return;
+          const fld = f.fields.find(x => x.id === btn.dataset.fieldId);
+          if (!fld) return;
+          openConfirm('Delete Field?', `Remove field "${fld.label}" from "${f.name}"?`, 'Delete', () => {
+            f.fields = f.fields.filter(x => x.id !== fld.id);
+            addLog('SETTINGS', `Deleted field ${fld.key} from ${f.name}`);
+            saveData();
+            render();
+          });
+          break;
+        }
+        case 'move-field': {
+          if (!requireAdminOrDev()) return;
+          const f = appData.forms.find(x => x.id === btn.dataset.fid);
+          const idx = parseInt(btn.dataset.idx, 10);
+          const dir = parseInt(btn.dataset.dir, 10);
+          const target = idx + dir;
+          if (!f || target < 0 || target >= f.fields.length) return;
+          [f.fields[idx], f.fields[target]] = [f.fields[target], f.fields[idx]];
+          saveData();
+          render();
+          break;
+        }
+        case 'export-backup':
+          downloadFile('taskoo-task-data-backup.json', JSON.stringify(appData, null, 2), 'application/json');
+          break;
+        case 'save-settings':
+          if (!requireAdminOrDev()) return;
+          saveData();
+          addLog('SETTINGS', `Saved dynamic Form & Field Settings (${appData.forms.length} forms)`);
+          showToast(`Settings saved by ${getCurrentUser().role}!`, 'success');
+          break;
+      }
+    });
+
+    // Form Submissions
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+
+      if (form.id === 'login-form') {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const uName = String(fd.get('username') || '').trim().toLowerCase();
+        const pass = String(fd.get('password') || '');
+        const found = appData.users.find(u => u.username.toLowerCase() === uName && u.password === pass);
+        if (!found) { showToast('Invalid username or password.', 'error'); return; }
+        state.currentUserId = found.id;
+        state.screen = 'tasks';
+        showToast(`Welcome, ${found.fullName}!`, 'success');
+        render();
+        return;
+      }
+
+      if (form.id === 'add-task-page-form') {
+        e.preventDefault();
+        if (!requirePerm('ADD')) return;
+        const fd = new FormData(form);
+        const u = getCurrentUser();
+        // Check entire data table (tasks + trash + history) to guarantee 100% unique Task ID before saving
+        const usedCodes = new Set();
+        (appData.tasks || []).concat(appData.trash || []).forEach(x => { if (x && x.TASK_) usedCodes.add(String(x.TASK_).trim().toUpperCase()); });
+        let uniqueCode = (window.nextTaskCode ? window.nextTaskCode() : nextTaskCode());
+        let safety = 0;
+        while (usedCodes.has(String(uniqueCode).trim().toUpperCase()) && safety++ < 500) {
+          const m = String(uniqueCode).match(/^(.*?)(\d+)$/);
+          uniqueCode = m ? (m[1] + (parseInt(m[2], 10) + 1)) : ('LPT-' + (Date.now() % 100000));
+        }
+        const mSeq = String(uniqueCode).match(/LPT-(\d+)/i);
+        if (mSeq && appData.settings) appData.settings.lastTaskSeq = Math.max(Number(appData.settings.lastTaskSeq || 0), parseInt(mSeq[1], 10));
+        const obj = {
+          TASK_ID: Math.random().toString(16).slice(2, 10) + Date.now().toString(36).slice(-4),
+          TASK_: uniqueCode,
+          CREATE_BY: u.fullName,
+          GROUP: u.group === 'ALL' ? 'AMBIKA' : u.group,
+          STATUS: 'Pending',
+          createdAt: Date.now()
+        };
+        for (const [k, v] of fd.entries()) obj[k] = String(v).trim();
+        obj.TASK_ = uniqueCode; // ensure form never overrides verified unique ID
+        appData.tasks.unshift(obj);
+        state.draftSubtasks.forEach((st, i) => {
+          appData.subtasks.push({ id: 'ST-' + Date.now() + '-' + i, taskId: obj.TASK_ID, title: st, date: new Date().toISOString().slice(0,10), status: 'Pending', progress: 0, attachments: [], done: false });
+        });
+        state.draftSubtasks = [];
+        state.selectedTaskId = obj.TASK_ID;
+        addLog('ADDED', `Added task ${obj.TASK_} (${obj.TASK || 'Untitled'})`);
+        saveData();
+        state.screen = 'tasks';
+        render();
+        openModal('✅ Task Created Successfully', `<div class="stack-sm" style="text-align:center;padding:4px 0;">
+          <div style="font-size:34px;">🎉</div>
+          <div style="font-size:15px;font-weight:800;color:#10B981;">Your task has been successfully created!</div>
+          <div style="margin:6px auto;"><span class="badge badge-blue" style="font-size:15px;font-weight:800;padding:6px 14px;">🆔 ${escapeHtml(obj.TASK_)}</span></div>
+          <div class="card" style="text-align:left;padding:9px 11px;font-size:12px;background:var(--bg-input);">
+            <div><b>Title:</b> ${escapeHtml(obj.TASK || 'Untitled')}</div>
+            <div style="margin-top:3px;"><b>Assigned To:</b> ${escapeHtml(obj.ASSIGN_TO || '-')}</div>
+            <div style="margin-top:3px;"><b>Group:</b> ${escapeHtml(obj.GROUP || '-')}</div>
+          </div>
+          <div class="grid-2" style="gap:8px;margin-top:4px;">
+            <button type="button" class="btn btn-ghost" data-action="close-modal">Done</button>
+            <button type="button" class="btn btn-primary" data-action="open-task" data-id="${escapeHtml(obj.TASK_ID)}" onclick="closeModal()">Open Task ›</button>
+          </div>
+        </div>`);
+        return;
+      }
+
+      if (form.id === 'task-details-form') {
+        e.preventDefault();
+        if (!requirePerm('EDIT')) return;
+        const t = appData.tasks.find(x => x.TASK_ID === form.dataset.id);
+        if (!t) return;
+        if (!getEditWindowInfo(t).timeOk) { showToast('Edit time limit expired for your role.', 'error'); return; }
+        const fd = new FormData(form);
+        const oldTimeline = t.TIMELINE;
+        for (const [k, v] of fd.entries()) t[k] = String(v).trim();
+        recordTimelineChange(t, oldTimeline, t.TIMELINE);
+        addLog('EDITED', `Updated task ${t.TASK_} (${t.STATUS})`);
+        saveData();
+        showToast(`Saved ${t.TASK_}!`, 'success');
+        render();
+        return;
+      }
+
+      if (form.id === 'inline-subtask-form') {
+        e.preventDefault();
+        if (!requirePerm('ADD')) return;
+        const t = appData.tasks.find(x => x.TASK_ID === form.dataset.tid);
+        if (!t || !getEditWindowInfo(t).timeOk) { showToast('Edit window expired.', 'error'); return; }
+        const title = String(new FormData(form).get('title') || '').trim();
+        if (!title) return;
+        appData.subtasks.push({ id: 'ST-' + Date.now(), taskId: t.TASK_ID, title, date: new Date().toISOString().slice(0,10), status: 'Pending', progress: 0, attachments: [], done: false });
+        addLog('EDITED', `Added sub-task "${title}" on ${t.TASK_}`);
+        saveData();
+        render();
+        return;
+      }
+
+      if (form.id === 'create-user-form') {
+        e.preventDefault();
+        if (!requirePerm('ADD')) return;
+        const fd = new FormData(form);
+        const username = String(fd.get('username') || '').trim().toLowerCase().replace(/\s+/g, '');
+        if (!username || appData.users.some(u => u.username.toLowerCase() === username)) {
+          showToast('Username is empty or already exists.', 'error'); return;
+        }
+        const nu = {
+          id: 'U-' + Date.now(),
+          username,
+          password: String(fd.get('password') || '1234'),
+          fullName: String(fd.get('fullName') || username).trim(),
+          role: String(fd.get('role') || 'User'),
+          group: String(fd.get('group') || 'AMBIKA'),
+          perms: {
+            ADD: fd.get('pADD') === 'on',
+            PRINT: fd.get('pPRINT') === 'on',
+            EDIT: fd.get('pEDIT') === 'on',
+            DELETE: fd.get('pDELETE') === 'on'
+          }
+        };
+        appData.users.push(nu);
+        addLog('SETTINGS', `Created user ${nu.fullName} (${nu.role})`);
+        saveData();
+        closeModal();
+        showToast(`User @${nu.username} created!`, 'success');
+        render();
+        return;
+      }
+
+      if (form.id === 'subtask-attachment-form') {
+        e.preventDefault(); if (!requirePerm('ADD')) return;
+        const sub = appData.subtasks.find(x=>x.id===form.dataset.sid); const task = appData.tasks.find(x=>x.TASK_ID===form.dataset.tid); if (!sub || !task) return;
+        const fd = new FormData(form); sub.attachments = sub.attachments || []; sub.attachments.push({ id:'SAT-'+Date.now(), title:String(fd.get('title')||''), url:String(fd.get('url')||''), addedBy:getCurrentUser().fullName, addedAt:new Date().toISOString() });
+        addLog('ADDED', `Attached ${fd.get('title')} to sub-task ${sub.title}`); saveData(); closeModal(); showToast('Sub-task attachment saved.', 'success'); render(); return;
+      }
+
+      if (form.id === 'add-attachment-form') {
+        e.preventDefault();
+        if (!requirePerm('ADD')) return;
+        const fd = new FormData(form);
+        const t = appData.tasks.find(x => x.TASK_ID === fd.get('taskId'));
+        if (!t) return;
+        appData.attachments.unshift({
+          id: 'AT-' + Date.now(),
+          taskId: t.TASK_ID,
+          taskCode: t.TASK_,
+          group: t.GROUP,
+          owner: getCurrentUser().fullName,
+          type: String(fd.get('type') || 'Files'),
+          title: String(fd.get('title') || '').trim(),
+          url: String(fd.get('url') || '').trim(),
+          meta: `${String(fd.get('type'))} • Added just now`
+        });
+        addLog('ADDED', `Added attachment "${fd.get('title')}" to ${t.TASK_}`);
+        saveData();
+        closeModal();
+        showToast('Attachment added!', 'success');
+        render();
+        return;
+      }
+
+      if (form.id === 'form-editor') {
+        e.preventDefault();
+        if (!requireAdminOrDev()) return;
+        const fd = new FormData(form);
+        const name = String(fd.get('name') || '').trim();
+        const description = String(fd.get('description') || '').trim();
+        const isPrimary = fd.get('isPrimary') === 'on';
+        if (!name) return;
+        if (isPrimary) appData.forms.forEach(x => { x.isPrimary = false; });
+        const existing = appData.forms.find(x => x.id === form.dataset.fid);
+        if (existing) {
+          existing.name = name; existing.description = description;
+          if (isPrimary) existing.isPrimary = true;
+          addLog('SETTINGS', `Updated form "${name}"`);
+        } else {
+          const nf = { id: 'FRM-' + Date.now(), name, description, isPrimary, fields: [] };
+          appData.forms.push(nf);
+          state.selectedFormId = nf.id;
+          addLog('SETTINGS', `Created form "${name}"`);
+        }
+        saveData();
+        closeModal();
+        showToast(`Saved form "${name}"`, 'success');
+        render();
+        return;
+      }
+
+      if (form.id === 'field-editor') {
+        e.preventDefault();
+        if (!requireAdminOrDev()) return;
+        const f = appData.forms.find(x => x.id === form.dataset.fid);
+        if (!f) return;
+        const fd = new FormData(form);
+        const label = String(fd.get('label') || '').trim();
+        const key = String(fd.get('key') || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+        if (!label || !key) return;
+        const payload = {
+          id: form.dataset.fieldId || ('FLD-' + Date.now()),
+          key, label,
+          type: String(fd.get('type') || 'text'),
+          options: String(fd.get('options') || '').trim(),
+          length: Math.max(1, Number(fd.get('length') || 100)), defaultValue: String(fd.get('defaultValue')||''),
+          show: fd.get('show') === 'on', readOnly: fd.get('readOnly') === 'on', helpText: String(fd.get('helpText')||''),
+          required: fd.get('required') === 'on', min: fd.get('min') === '' ? null : Number(fd.get('min')), max: fd.get('max') === '' ? null : Number(fd.get('max')),
+          pattern: String(fd.get('pattern')||''), unique: fd.get('unique') === 'on', allowHTML: fd.get('allowHTML') === 'on', searchable: fd.get('searchable') === 'on',
+          width: String(fd.get('width')||'full'), sortOrder: Math.max(0, Number(fd.get('sortOrder')||0)), dependsOn: String(fd.get('dependsOn')||'').trim().toUpperCase(),
+          dependsValue: String(fd.get('dependsValue')||''), validationRule: String(fd.get('validationRule')||''),
+          viewRoles: fd.getAll('viewRoles'), editRoles: fd.getAll('editRoles')
+        };
+        if (payload.min !== null && payload.max !== null && payload.min > payload.max) { showToast('Minimum value cannot exceed maximum value.', 'error'); return; }
+        if (payload.type === 'select' || payload.type === 'radio') {
+          if (!payload.options) { showToast('Add at least one option for Dropdown / Radio fields.', 'error'); return; }
+        }
+        if (payload.pattern) { try { new RegExp(payload.pattern); } catch (_) { showToast('Validation pattern is not a valid RegEx.', 'error'); return; } }
+        const idx = f.fields.findIndex(x => x.id === form.dataset.fieldId);
+        if (f.fields.some((x, i) => x.key === key && i !== idx)) {
+          showToast(`Field key "${key}" already exists.`, 'error'); return;
+        }
+        if (idx >= 0) f.fields[idx] = payload; else f.fields.push(payload);
+        addLog('SETTINGS', `${idx >= 0 ? 'Updated' : 'Added'} field ${key} in ${f.name}`);
+        saveData();
+        closeModal();
+        showToast(`Saved field "${label}"`, 'success');
+        render();
+      }
+    });
+
+    // Live Search Inputs
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'task-search-input') { state.filters.taskSearch = e.target.value; render(); }
+      else if (e.target.id === 'log-search-input') { state.filters.logSearch = e.target.value; render(); }
+      else if (e.target.id === 'att-search-input') { state.filters.attSearch = e.target.value; render(); }
+    });
+
+    // Dropdowns & Sub-Task Checkboxes
+    document.addEventListener('change', (e) => {
+      const el = e.target;
+      if (el.id === 'print-task-select') { state.printTaskId = el.value; render(); }
+      else if (el.id === 'settings-form-select') { state.selectedFormId = el.value; render(); }
+      else if (el.dataset && (el.dataset.action === 'subtask-status' || el.dataset.action === 'subtask-progress')) {
+        const task = appData.tasks.find(t => t.TASK_ID === el.dataset.tid); const sub = appData.subtasks.find(x => x.id === el.dataset.sid);
+        if (!task || !sub || !requirePerm('EDIT') || !getEditWindowInfo(task).timeOk) { showToast('Edit locked for this task.', 'error'); render(); return; }
+        if (el.dataset.action === 'subtask-status') { sub.status = el.value; sub.done = el.value === 'Completed'; if (sub.done) sub.progress = 100; }
+        else { sub.progress = Math.max(0, Math.min(100, Number(el.value)||0)); sub.done = sub.progress === 100; sub.status = sub.done ? 'Completed' : (sub.progress ? 'In Progress' : 'Pending'); }
+        addLog('EDITED', `Updated sub-task ${sub.title} (${sub.progress}%)`); saveData(); render();
+      }
+      else if (el.dataset && el.dataset.action === 'toggle-subtask') {
+        const t = appData.tasks.find(x => x.TASK_ID === el.dataset.tid);
+        if (!t || !requirePerm('EDIT') || !getEditWindowInfo(t).timeOk) {
+          el.checked = !el.checked;
+          showToast('Edit locked for this task.', 'error');
+          return;
+        }
+        const s = appData.subtasks.find(x => x.id === el.dataset.sid);
+        if (!s) return;
+        s.done = Boolean(el.checked);
+        addLog('EDITED', `Marked "${s.title}" as ${s.done ? 'Done' : 'Open'} on ${t.TASK_}`);
+        saveData();
+        render();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+    window.addEventListener('DOMContentLoaded', () => render());
+  </script>
+  <script src="ext-core.js"></script>
+  <script src="ext-sync.js"></script>
+  <script src="ext-ui.js"></script>
+  <script src="ext-plus.js"></script>
+  <script src="ext-chat.js"></script>
+  <script src="ext-team.js"></script>
+  <script src="ext-desk.js"></script>
+  <script src="ext-update.js"></script>
+  <script src="ext-fixes.js"></script>
+</body>
+</html>
