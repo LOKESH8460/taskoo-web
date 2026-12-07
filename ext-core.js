@@ -272,7 +272,7 @@
   /** A user's groups: main group + extra groups set in Users › Groups (u.groups). */
   function memberGroups(u) { const out = []; [u && u.group].concat((u && u.groups) || []).forEach(g => { if (g && g !== 'ALL' && !out.includes(g)) out.push(g); }); return out; }
   window.memberGroups = memberGroups;
-  /** ASSIGN_TO can hold several names: "Radhey Tiwari, Meet Bhai" (multi-assign). */
+  /** ASSIGN_TO can hold several names: "Demo User, Demo Manager" (multi-assign). */
   function assigneesOf(t) { return String((t && t.ASSIGN_TO) || '').split(',').map(s => s.trim()).filter(Boolean); }
   function assigneeMatches(t, u) { if (!u) return false; const meN = String(u.fullName || '').trim().toLowerCase(); const gs = memberGroups(u).map(g => teamName(g).trim().toLowerCase()); return assigneesOf(t).some(a => { const al = a.toLowerCase(); return al === meN || gs.includes(al); }); }
   function priorityBadge(p) { return ({ Urgent: 'badge-red', High: 'badge-red', Medium: 'badge-amber', Low: 'badge-gray' })[p] || 'badge-gray'; }

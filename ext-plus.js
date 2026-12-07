@@ -1177,7 +1177,7 @@ ${E(up.notes)}</div>` : ''}
       <form id="device-reg-form" class="stack">
         <div class="hint">Har mobile ki unique ID banti hai. Admin Settings › Devices me dekh sakte hain kaun kis mobile se login hai.</div>
         <div class="kv2"><span>Device ID</span><b class="mono">${E(dev.id)}</b><span>Model</span><b>${E(dev.model)}</b><span>User</span><b>${E(u.fullName)} (${E(u.username)})</b></div>
-        <div><label class="label">Mobile name</label><input name="name" class="input" value="${E(dev.name)}" maxlength="40" required placeholder="e.g. Radhey – Office phone"/></div>
+        <div><label class="label">Mobile name</label><input name="name" class="input" value="${E(dev.name)}" maxlength="40" required placeholder="e.g. Office phone"/></div>
         <div><label class="label">Email</label><input name="email" type="email" class="input" value="${E(u.email || '')}" placeholder="name@company.com"/></div>
         <div><label class="label">Mobile number</label><input name="mobile" type="tel" class="input" value="${E(u.mobile || '')}" placeholder="10-digit mobile" pattern="[0-9+ ]{10,15}"/></div>
         <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="reg-skip">Later</button><button type="submit" class="btn btn-primary">${ICONS.save} Save</button></div>
@@ -1274,7 +1274,7 @@ ${E(up.notes)}</div>` : ''}
     const F = window.NOTIF_FIELDS || [];
     const chips = (key, list, dis) => `<div class="nf-chips">${F.map(([k, ic, l]) => `<label class="nf-chip ${list.includes(k) ? 'on' : ''} ${dis ? 'dis' : ''}"><input type="checkbox" data-nf="${key}" value="${k}" ${list.includes(k) ? 'checked' : ''} ${dis ? 'disabled' : ''}/>${ic} ${E(l)}</label>`).join('')}</div>`;
     const lk = p.lockShow || 'full';
-    const sample = { no: 'LPT-309', date: '04/12 05:38 PM', task: 'KYC FORM', assign: 'Arvind Sir', due: '05/12 06:00 PM', priority: 'Medium', status: 'Pending', group: 'AMBIKA', by: 'Developer' };
+    const sample = { no: 'LPT-309', date: '04/12 05:38 PM', task: 'KYC FORM', assign: 'Demo HOD', due: '05/12 06:00 PM', priority: 'Medium', status: 'Pending', group: 'AMBIKA', by: 'Developer' };
     const prev = keys => F.filter(f => keys.includes(f[0])).map(f => `${f[1]} ${f[2]}: ${sample[f[0]]}`).join('<br>');
     const lockKeys = lk === 'full' ? p.notifFields : lk === 'fields' ? p.notifFields.filter(k => p.lockFields.includes(k)) : [];
     return `<div class="card stack-sm">
@@ -1812,7 +1812,7 @@ ${E(up.notes)}</div>` : ''}
     </div>`;
   }
 
-  /* === v8.9.8: LOKESH ALARM AI MONITOR & SETTINGS === */
+  /* === v8.9.8: ALARM AI MONITOR & SETTINGS === */
   function monStats() {
     local.monStats = local.monStats || { fired: 0, missed: 0, logs: [] };
     if (!Array.isArray(local.monStats.logs)) local.monStats.logs = [];
@@ -1902,7 +1902,7 @@ ${E(up.notes)}</div>` : ''}
     const syncSec = Number(s.syncSeconds || (Number(s.syncMinutes || 5) * 60));
     const syncOpts = [[10,'10 sec'],[15,'15 sec'],[20,'20 sec'],[30,'30 sec'],[60,'1 min'],[120,'2 min'],[300,'5 min']].map(([v, l]) => `<option value="${v}" ${syncSec === v ? 'selected' : ''}>${l}</option>`).join('');
     return `<form id="alarm-rules-form" class="card stack-sm">
-      <div class="row-between"><b>⏱ Alarm &amp; Monitor Rules</b><span class="badge badge-blue">Lokesh Alarm AI</span></div>
+      <div class="row-between"><b>⏱ Alarm &amp; Monitor Rules</b><span class="badge badge-blue">Alarm AI</span></div>
       <div class="grid-2" style="gap:8px;">
         <div><label class="label">Sync every</label><select name="syncSec" class="select">${syncOpts}</select></div>
         <div><label class="label">Auto-recall (min)</label><input name="recallMin" type="number" min="1" max="120" class="input" value="${Number(s.recallMin || 2)}"/></div>

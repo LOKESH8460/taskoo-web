@@ -593,10 +593,10 @@
       const now = Date.now();
       return {
         users: [
-          { id: 'U-1', username: 'radhey', password: '1234', fullName: 'Radhey Tiwari', role: 'User', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
-          { id: 'U-2', username: 'arvind', password: '1234', fullName: 'Arvind Sir', role: 'HOD', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
-          { id: 'U-3', username: 'meet', password: '1234', fullName: 'Meet Bhai', role: 'Main Group', group: 'DYEING', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
-          { id: 'U-4', username: 'lokesh', password: '1234', fullName: 'Lokesh Tibrewal', role: 'Admin', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
+          { id: 'U-1', username: 'user', password: '1234', fullName: 'Demo User', role: 'User', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
+          { id: 'U-2', username: 'hod', password: '1234', fullName: 'Demo HOD', role: 'HOD', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: false, REPORT_VIEW: true, REPORT_EXPORT: false, REPORT_CONFIG: false } },
+          { id: 'U-3', username: 'manager', password: '1234', fullName: 'Demo Manager', role: 'Main Group', group: 'DYEING', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
+          { id: 'U-4', username: 'admin', password: '1234', fullName: 'Demo Admin', role: 'Admin', group: 'AMBIKA', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } },
           { id: 'U-5', username: 'dev', password: '1234', fullName: 'Developer', role: 'Developer', group: 'ALL', perms: { ADD: true, PRINT: true, EDIT: true, DELETE: true, REPORT_VIEW: true, REPORT_EXPORT: true, REPORT_CONFIG: true } }
         ],
         forms: [
@@ -610,7 +610,7 @@
               { id: 'F-2', key: 'SEGMENT', label: 'Segment', type: 'select', options: 'DYED,GREIGE,DISPATCH,PRINT', required: true },
               { id: 'F-3', key: 'TYPE', label: 'Type', type: 'select', options: 'PROBLEM,FOLLOWUP,DISPATCH,SAMPLE', required: true },
               { id: 'F-4', key: 'STATUS', label: 'Status', type: 'select', options: 'Pending,In Progress,Completed,CANCEL', required: true },
-              { id: 'F-5', key: 'ASSIGN_TO', label: 'Assign To', type: 'select', options: 'Radhey Tiwari,Arvind Sir,Meet Bhai,Lokesh Tibrewal,Developer', required: true },
+              { id: 'F-5', key: 'ASSIGN_TO', label: 'Assign To', type: 'select', options: 'Demo User,Demo HOD,Demo Manager,Demo Admin,Developer', required: true },
               { id: 'F-6', key: 'GROUP', label: 'Group', type: 'select', options: 'AMBIKA,DYEING,DISPATCH', required: true },
               { id: 'F-7', key: 'TIMELINE', label: 'Timeline Date', type: 'date', options: '', required: false },
               { id: 'F-8', key: 'NOTE', label: 'Note', type: 'textarea', options: '', required: false },
@@ -634,7 +634,7 @@
           {
             TASK_ID: '1e5c3031', TASK_: 'LPT-300', TASK: 'NYLONE SALSA 44-ED',
             SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'In Progress',
-            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            ASSIGN_TO: 'Demo User', CREATE_BY: 'Demo Admin', GROUP: 'AMBIKA',
             TIMELINE: '2026-12-06',
             NOTE: 'COOCODE-1953 | SO-5 | STOX-2946 EXTRA STOX\nCOOCODE-1951 | SO-325 | STOX-3005 EXTRA STOX',
             WHATSAPP_LINK: '',
@@ -644,7 +644,7 @@
           {
             TASK_ID: '9ed7a096', TASK_: 'LPT-301', TASK: 'Goldy 58 1439 -950 MTS',
             SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'CANCEL',
-            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            ASSIGN_TO: 'Demo User', CREATE_BY: 'Demo Admin', GROUP: 'AMBIKA',
             TIMELINE: '2026-12-05',
             NOTE: 'Goldy 58 1439 COLCODE -950 MTS | SALES ORDER-0 | APC STOX EXTRAA NON SALES COLOR',
             WHATSAPP_LINK: '',
@@ -654,7 +654,7 @@
           {
             TASK_ID: '50a4f123', TASK_: 'LPT-303', TASK: 'shushi silk 58 extraa bath',
             SEGMENT: 'DYED', TYPE: 'PROBLEM', STATUS: 'Pending',
-            ASSIGN_TO: 'Radhey Tiwari', CREATE_BY: 'Lokesh Tibrewal', GROUP: 'AMBIKA',
+            ASSIGN_TO: 'Demo User', CREATE_BY: 'Demo Admin', GROUP: 'AMBIKA',
             TIMELINE: '2026-12-08',
             NOTE: 'SHUSHI SILK 58 (LIGHT)-ED colcode-1867 program-7200 so-2900 | colcode-1853 program-10800',
             WHATSAPP_LINK: '',
@@ -664,7 +664,7 @@
           {
             TASK_ID: '7f2b9104', TASK_: 'LPT-304', TASK: 'Dyeing Batch #88 Shade Match',
             SEGMENT: 'DYED', TYPE: 'FOLLOWUP', STATUS: 'In Progress',
-            ASSIGN_TO: 'Meet Bhai', CREATE_BY: 'Meet Bhai', GROUP: 'DYEING',
+            ASSIGN_TO: 'Demo Manager', CREATE_BY: 'Demo Manager', GROUP: 'DYEING',
             TIMELINE: '2026-12-07',
             NOTE: 'Verify D65 light box shade approval with dyeing master before finishing.',
             WHATSAPP_LINK: '',
@@ -674,7 +674,7 @@
           {
             TASK_ID: '8c3d4205', TASK_: 'LPT-305', TASK: 'Dispatch Challan & Tempo GatePass',
             SEGMENT: 'DISPATCH', TYPE: 'DISPATCH', STATUS: 'Completed',
-            ASSIGN_TO: 'Arvind Sir', CREATE_BY: 'Arvind Sir', GROUP: 'DISPATCH',
+            ASSIGN_TO: 'Demo HOD', CREATE_BY: 'Demo HOD', GROUP: 'DISPATCH',
             TIMELINE: '2026-12-04',
             NOTE: 'Bale packing verified, gate pass signed and tempo dispatched to transport.',
             WHATSAPP_LINK: '',
@@ -691,17 +691,17 @@
           { id: 'ST-6', taskId: '7f2b9104', title: 'Send shade photo on WhatsApp', done: false }
         ],
         attachments: [
-          { id: 'AT-1', taskId: '1e5c3031', taskCode: 'LPT-300', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'WhatsApp', title: 'LPT-300 WhatsApp Chat Link', url: '', meta: 'WhatsApp • Today' },
-          { id: 'AT-2', taskId: '9ed7a096', taskCode: 'LPT-301', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'Google Drive', title: 'LPT-301 Dyeing_Specs.pdf', url: 'https://drive.google.com/file/d/lpt301-goldy-specs', meta: '3.8 MB • Google Drive' },
-          { id: 'AT-3', taskId: '50a4f123', taskCode: 'LPT-303', group: 'AMBIKA', owner: 'Radhey Tiwari', type: 'Files', title: 'LPT-303 Stock_Sheet.xlsx', url: 'https://drive.google.com/file/d/lpt303-shushi-sheet', meta: '2.0 MB • Spreadsheet' },
-          { id: 'AT-4', taskId: '7f2b9104', taskCode: 'LPT-304', group: 'DYEING', owner: 'Meet Bhai', type: 'Google Drive', title: 'Batch_88_ShadeCard.jpg', url: 'https://drive.google.com/file/d/lpt304-batch88', meta: '1.4 MB • DYEING Group' },
-          { id: 'AT-5', taskId: '8c3d4205', taskCode: 'LPT-305', group: 'DISPATCH', owner: 'Arvind Sir', type: 'WhatsApp', title: 'Tempo_GatePass_305.jpg', url: '', meta: 'WhatsApp • DISPATCH Group' }
+          { id: 'AT-1', taskId: '1e5c3031', taskCode: 'LPT-300', group: 'AMBIKA', owner: 'Demo User', type: 'WhatsApp', title: 'LPT-300 WhatsApp Chat Link', url: '', meta: 'WhatsApp • Today' },
+          { id: 'AT-2', taskId: '9ed7a096', taskCode: 'LPT-301', group: 'AMBIKA', owner: 'Demo User', type: 'Google Drive', title: 'LPT-301 Dyeing_Specs.pdf', url: 'https://drive.google.com/file/d/lpt301-goldy-specs', meta: '3.8 MB • Google Drive' },
+          { id: 'AT-3', taskId: '50a4f123', taskCode: 'LPT-303', group: 'AMBIKA', owner: 'Demo User', type: 'Files', title: 'LPT-303 Stock_Sheet.xlsx', url: 'https://drive.google.com/file/d/lpt303-shushi-sheet', meta: '2.0 MB • Spreadsheet' },
+          { id: 'AT-4', taskId: '7f2b9104', taskCode: 'LPT-304', group: 'DYEING', owner: 'Demo Manager', type: 'Google Drive', title: 'Batch_88_ShadeCard.jpg', url: 'https://drive.google.com/file/d/lpt304-batch88', meta: '1.4 MB • DYEING Group' },
+          { id: 'AT-5', taskId: '8c3d4205', taskCode: 'LPT-305', group: 'DISPATCH', owner: 'Demo HOD', type: 'WhatsApp', title: 'Tempo_GatePass_305.jpg', url: '', meta: 'WhatsApp • DISPATCH Group' }
         ],
         logs: [
-          { id: 'LG-1', time: 'Today, 10:45 AM', user: 'Lokesh Tibrewal', group: 'AMBIKA', action: 'ADDED', detail: 'Added task LPT-300 (NYLONE SALSA 44-ED)' },
-          { id: 'LG-2', time: 'Today, 09:15 AM', user: 'Radhey Tiwari', group: 'AMBIKA', action: 'EDITED', detail: 'Updated Sub-Task on LPT-300' },
-          { id: 'LG-3', time: 'Yesterday, 06:30 PM', user: 'Arvind Sir', group: 'DISPATCH', action: 'PRINTED', detail: 'Printed Task Slip for LPT-305' },
-          { id: 'LG-4', time: 'Yesterday, 04:10 PM', user: 'Meet Bhai', group: 'DYEING', action: 'ADDED', detail: 'Added task LPT-304 (Dyeing Batch #88 Shade Match)' }
+          { id: 'LG-1', time: 'Today, 10:45 AM', user: 'Demo Admin', group: 'AMBIKA', action: 'ADDED', detail: 'Added task LPT-300 (NYLONE SALSA 44-ED)' },
+          { id: 'LG-2', time: 'Today, 09:15 AM', user: 'Demo User', group: 'AMBIKA', action: 'EDITED', detail: 'Updated Sub-Task on LPT-300' },
+          { id: 'LG-3', time: 'Yesterday, 06:30 PM', user: 'Demo HOD', group: 'DISPATCH', action: 'PRINTED', detail: 'Printed Task Slip for LPT-305' },
+          { id: 'LG-4', time: 'Yesterday, 04:10 PM', user: 'Demo Manager', group: 'DYEING', action: 'ADDED', detail: 'Added task LPT-304 (Dyeing Batch #88 Shade Match)' }
         ]
       };
     }
@@ -734,7 +734,7 @@
       viewMode: 'apk', // 'apk' | 'full' | 'overview'
       screen: 'tasks', // 'login' | 'tasks' | 'add-task' | 'details' | 'dashboard' | 'logs' | 'attachments' | 'print' | 'users' | 'settings'
       drawerOpen: false,
-      currentUserId: 'U-1', // Starts as Radhey Tiwari (User) so live 4m15s timer & group scope are immediately visible!
+      currentUserId: 'U-1', // Starts as Demo User (User) so live 4m15s timer & group scope are immediately visible!
       selectedTaskId: appData.tasks[0] ? appData.tasks[0].TASK_ID : '',
       selectedFormId: appData.forms[0] ? appData.forms[0].id : '',
       printType: 'slip', // 'slip' | 'group' | 'logs'
@@ -1307,7 +1307,7 @@
             <form id="login-form" class="stack" style="margin-top:6px;">
               <div>
                 <label class="label">Username</label>
-                <input name="username" required class="input" placeholder="radhey / arvind / meet / lokesh / dev" value="${escapeHtml(getCurrentUser().username)}" />
+                <input name="username" required class="input" placeholder="user / hod / manager / admin / dev" value="${escapeHtml(getCurrentUser().username)}" />
               </div>
               <div>
                 <label class="label">Password (default: 1234)</label>

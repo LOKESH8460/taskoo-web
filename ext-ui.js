@@ -1502,7 +1502,7 @@
     h = h.replace(/value="1234"/g, 'value=""').replace('Password (default: 1234)', 'Password');
     if (!S().demoMode) {
       h = h
-        .replace('placeholder="radhey / arvind / meet / lokesh / dev"', 'placeholder="username"');
+        .replace('placeholder="user / hod / manager / admin / dev"', 'placeholder="username"');
       const a = h.indexOf('<div style="border-top:1px solid var(--border);padding-top:12px;">');
       if (a > 0) { const b = h.indexOf('</div>\n          </div>\n        </div>', a); if (b > a) h = h.slice(0, a) + h.slice(b + 6); }
     }
@@ -1710,8 +1710,8 @@
         stop(e);
         const csv = [
           'TASK,SEGMENT,TYPE,STATUS,PRIORITY,ASSIGN_TO,GROUP,TIMELINE,DUE_TIME,NOTE,APPROVAL_REQ,APPROVER',
-          '"Nylone Salsa Dyeing Lot 44",DYED,FOLLOWUP,Pending,High,"Radhey Tiwari",AMBIKA,2026-12-10,18:00,"Check shade card before dispatch",YES,"Arvind Sir"',
-          '"Goldy Greige Dispatch Lot 12",GREIGE,DISPATCH,Pending,Medium,"Meet Bhai",DYEING,2026-12-12,17:00,"Confirm tempo timing",NO,'
+          '"Nylone Salsa Dyeing Lot 44",DYED,FOLLOWUP,Pending,High,"Demo User",AMBIKA,2026-12-10,18:00,"Check shade card before dispatch",YES,"Demo HOD"',
+          '"Goldy Greige Dispatch Lot 12",GREIGE,DISPATCH,Pending,Medium,"Demo Manager",DYEING,2026-12-12,17:00,"Confirm tempo timing",NO,'
         ].join('\r\n');
         downloadFile('TASKOO-Bulk-Import-Template.csv', csv, 'text/csv;charset=utf-8;');
         showToast('CSV template downloaded ✓', 'success');
