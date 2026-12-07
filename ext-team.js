@@ -198,6 +198,39 @@
      3. GROUPS (options of the Group field)
      ========================================================================= */
   const groupField = () => getPrimaryForm() && getPrimaryForm().fields.find(f => f.key === 'GROUP');
+  /* ---- v9.2.0 SEGMENTS: Segment → several Groups; users get segments, then groups of those segments ---- */
+  const segField = () => getPrimaryForm() && getPrimaryForm().fields.find(f => f.key === 'SEGMENT');
+  const splitOpts = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  const normName = v => String(v || '').trim().toUpperCase().replace(/,/g, ' ').replace(/\s+/g, ' ');
+  function segMap() { const m = S().segments; return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; }
+  function allSegments() {
+    const s = new Set(Object.keys(segMap()));
+    const f = segField(); if (f) splitOpts(f.options).forEach(x => s.add(x));
+    appData.users.forEach(u => (u.segments || []).forEach(x => x && s.add(x)));
+    return [...s];
+  }
+  const segGroups = name => [...new Set((segMap()[name] || []).filter(Boolean))];
+  /** groups a user may pick for these segments (no segment = every group) */
+  function groupsForSegments(list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return allGroups();
+    const out = new Set(); list.forEach(sg => segGroups(sg).forEach(g => out.add(g)));
+    return allGroups().filter(g => out.has(g)).concat([...out].filter(g => !allGroups().includes(g)));
+  }
+  const segmentsOfGroup = g => allSegments().filter(sg => segGroups(sg).includes(g));
+  const userSegments = u => [...new Set(((u && u.segments) || []).filter(Boolean))];
+  function setSegGroups(name, groups) { const m = Object.assign({}, segMap()); m[name] = [...new Set(groups.filter(Boolean))]; S().segments = m; }
+  function segUse(sg) { return { users: appData.users.filter(u => userSegments(u).includes(sg)).length, tasks: appData.tasks.filter(t => t.SEGMENT === sg).length, groups: segGroups(sg).length }; }
+  function addSegment(name) {
+    name = normName(name);
+    if (!name) return showToast('Enter a segment name.', 'error');
+    if (allSegments().some(x => x.toUpperCase() === name)) return showToast('This segment already exists.', 'error');
+    const f = segField(); if (f) f.options = splitOpts(f.options).concat(name).join(',');
+    setSegGroups(name, []);
+    state.tmSegOpen = name;
+    addLog('SETTINGS', `Segment added: ${name}`); saveData(); showToast(`Segment ${name} added — now tick its groups`, 'success'); render();
+  }
+  window.taskooSegments = { all: allSegments, groupsOf: segGroups, groupsForSegments, segmentsOfGroup, userSegments };
   function addGroup(name) {
     name = String(name || '').trim().toUpperCase().replace(/,/g, ' ').replace(/\s+/g, ' ');
     if (!name) return showToast('Enter a group name.', 'error');
@@ -252,7 +285,9 @@
     const q = String((wrap.querySelector('[data-ma-q]') || {}).value || '').toLowerCase();
     const chosen = splitNames(wrap.querySelector('[data-multi-assign]').value);
     const uMe = me();
-    const myGrps = (!uMe || isFullAccess(uMe)) ? allGroups() : [...new Set([uMe.group].concat(uMe.groups || [], uMe.deptAccess || []).filter(x => x && x !== 'ALL'))];
+    let myGrps = (!uMe || isFullAccess(uMe)) ? allGroups() : [...new Set([uMe.group].concat(uMe.groups || [], uMe.deptAccess || []).filter(x => x && x !== 'ALL'))];
+    const segLimit = String(wrap.dataset.segGroups || '').split(',').filter(Boolean); // v9.2.0: segment picked → only its departments
+    if (segLimit.length) myGrps = myGrps.filter(x => segLimit.includes(x));
     const users = g === 'ALL' ? appData.users.filter(u => !u.disabled && (isFullAccess(uMe) || memberGroups(u).some(x => myGrps.includes(x)))) : membersOf(g);
     const teams = g === 'ALL' ? myGrps : [g];
     const opt = (n, sub, team) => `<label class="ma-opt ${chosen.includes(n) ? 'on' : ''}"><input type="checkbox" data-ma value="${E(n)}" ${chosen.includes(n) ? 'checked' : ''}/><span class="ma-av ${team ? 'team' : ''}">${team ? '👥' : E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="ma-nm">${E(n)}<small>${E(sub)}</small></span><span class="ma-ck">✓</span></label>`;
@@ -693,28 +728,47 @@
     const ds = devsOf(u);
     return `<button class="tm-user" data-action="tm-user" data-id="${E(u.id)}">
       ${u.avatar ? `<img class="tm-av" src="${E(u.avatar)}" alt="" style="object-fit:cover;"/>` : `<div class="tm-av" style="background:${colorOf(u.id)}">${E(ini(u.fullName))}</div>`}
-      <div class="tm-mid"><div class="tm-name">${E(u.fullName)}</div><div class="hint">@${E(u.username)} · ${E(roleName(u))} · ${E(memberGroups(u).join(', ') || u.group || '-')}</div></div>
+      <div class="tm-mid"><div class="tm-name">${E(u.fullName)}</div><div class="hint">@${E(u.username)} · ${E(roleName(u))} · ${userSegments(u).length ? '🧩 ' + E(userSegments(u).join(', ')) + ' · ' : ''}${E(memberGroups(u).join(', ') || u.group || '-')}</div></div>
       <div class="tm-badges">${u.disabled ? '<span class="badge badge-gray">Disabled</span>' : ''}${weakPw(u) ? '<span class="badge badge-red">1234</span>' : ''}<span class="badge badge-gray">📱 ${ds.length}</span><span style="color:var(--text-muted);">›</span></div>
     </button>`;
   }
 
   function multiGroupPickerHtml(selected, opts) {
     opts = opts || {};
+    const seg = opts.kind === 'seg';
+    const ic = seg ? '🧩' : '🏷';
     const list = [...new Set((selected || []).filter(g => g && g !== 'ALL'))];
     const uid = opts.uid || '';
     const dis = opts.disabled ? 'disabled' : '';
-    const allG = [...new Set(allGroups().concat(list))];
-    const lbl = list.length ? (list.length === 1 ? '🏷 ' + list[0] : '🏷 ' + list[0] + ' +' + (list.length - 1) + ' more') : 'Select groups…';
-    return `<div data-mg-wrap data-mg-uid="${E(uid)}">
+    const allG = [...new Set((opts.items || (seg ? allSegments() : allGroups())).concat(list))];
+    const lbl = list.length ? (list.length === 1 ? ic + ' ' + list[0] : ic + ' ' + list[0] + ' +' + (list.length - 1) + ' more') : (seg ? 'Select segments… (none = all groups)' : 'Select groups…');
+    return `<div data-mg-wrap data-mg-uid="${E(uid)}" data-mg-kind="${seg ? 'seg' : 'group'}">
       ${opts.name ? `<input type="hidden" name="${E(opts.name)}" value="${E(list.join(','))}" data-mg-val/>` : ''}
       <button type="button" class="select ma-dd" data-mg-toggle ${dis} style="width:100%;"><span class="ma-dd-txt">${E(lbl)}</span><span class="ma-car">▾</span></button>
       <div class="ma-panel" hidden>
-        <input class="input ma-q" data-mg-q placeholder="🔍 Search group…" autocomplete="off"/>
-        <div class="ma-list">${allG.map(g => `<label class="ma-opt ${list.includes(g) ? 'on' : ''}" data-mg-item="${E(g.toLowerCase())}"><input type="checkbox" data-mg-cb value="${E(g)}" ${list.includes(g) ? 'checked' : ''} ${dis}/><span class="ma-av team">🏷</span><span class="ma-nm">${E(g)}</span><span class="ma-ck">✓</span></label>`).join('')}</div>
+        <input class="input ma-q" data-mg-q placeholder="🔍 Search ${seg ? 'segment' : 'group'}…" autocomplete="off"/>
+        <div class="ma-list">${allG.map(g => `<label class="ma-opt ${list.includes(g) ? 'on' : ''}" data-mg-item="${E(g.toLowerCase())}"><input type="checkbox" data-mg-cb value="${E(g)}" ${list.includes(g) ? 'checked' : ''} ${dis}/><span class="ma-av team">${ic}</span><span class="ma-nm">${E(g)}</span>${seg ? `<span class="hint" style="font-size:10px;margin-left:auto;">${E(segGroups(g).join(', ') || 'no groups yet')}</span>` : ''}<span class="ma-ck">✓</span></label>`).join('') || `<div class="hint" style="padding:8px;">${seg ? 'No segment yet — add one in Team › Segments.' : 'No group for the selected segment(s) — add groups to the segment in Team › Segments.'}</div>`}</div>
         <div class="ma-foot"><button type="button" class="btn btn-ghost" data-mg-all>Select all</button><button type="button" class="btn btn-primary" data-mg-done>Done</button></div>
       </div>
-      <div class="ma-tags" style="margin-top:5px;">${list.map(g => `<span class="ma-tag">🏷 ${E(g)}${dis ? '' : `<button type="button" data-mg-x="${E(g)}" aria-label="Remove">×</button>`}</span>`).join('')}</div>
+      <div class="ma-tags" style="margin-top:5px;">${list.map(g => `<span class="ma-tag">${ic} ${E(g)}${dis ? '' : `<button type="button" data-mg-x="${E(g)}" aria-label="Remove">×</button>`}</span>`).join('')}</div>
     </div>`;
+  }
+  /** Saves a user's segments; groups that do not belong to the new segments are dropped (at least 1 stays). */
+  function applySegmentsToUser(u, list) {
+    const clean = [...new Set((list || []).filter(Boolean))];
+    u.segments = clean;
+    const allowed = groupsForSegments(clean);
+    const keep = memberGroups(u).filter(g => allowed.includes(g));
+    if (keep.length) { u.group = keep[0]; u.groups = keep.slice(1); }
+    else if (clean.length) showToast('Now select a group of ' + clean.join(', ') + ' for ' + u.fullName + '.', 'info');
+    u.updatedAt = Date.now();
+    addLog('SETTINGS', `${u.fullName} segments: ${clean.join(', ') || '(none)'}`);
+    saveData();
+    return true;
+  }
+  function groupPickerForSegments(segs, selected, opts) {
+    const allowed = groupsForSegments(segs);
+    return multiGroupPickerHtml(selected, Object.assign({}, opts, { items: allowed }));
   }
   function applyMultiGroupsToUser(u, list) {
     const clean = [...new Set((list || []).filter(g => g && g !== 'ALL'))];
@@ -729,6 +783,20 @@
   function mgSyncWrap(wrap, nextList) {
     const clean = [...new Set((nextList || []).filter(g => g && g !== 'ALL'))];
     const uid = wrap.dataset.mgUid;
+    if (wrap.dataset.mgKind === 'seg') {
+      if (uid) { const u = userById(uid); if (u && applySegmentsToUser(u, clean)) render(); return; }
+      const hidS = wrap.querySelector('[data-mg-val]'); if (hidS) hidS.value = clean.join(',');
+      wrap.outerHTML = multiGroupPickerHtml(clean, { kind: 'seg', name: hidS ? hidS.name : '' });
+      // refresh the group picker of the same form: only groups of the chosen segments
+      const form = document.getElementById('tm-create-user');
+      const gw = form && form.querySelector('[data-mg-wrap][data-mg-kind="group"]');
+      if (gw) {
+        const allowed = groupsForSegments(clean);
+        const cur = String((gw.querySelector('[data-mg-val]') || {}).value || '').split(',').filter(g => g && allowed.includes(g));
+        gw.outerHTML = groupPickerForSegments(clean, cur.length ? cur : allowed.slice(0, 1), { name: 'multiGroups' });
+      }
+      return;
+    }
     if (uid) {
       const u = userById(uid);
       if (!u || !applyMultiGroupsToUser(u, clean)) return;
@@ -774,7 +842,7 @@
     const cb = e.target; if (!cb.matches || !cb.matches('input[data-mg-cb]')) return;
     stopEv(e); const w = cb.closest('[data-mg-wrap]');
     const cur = [...w.querySelectorAll('[data-mg-cb]:checked')].map(x => x.value);
-    if (!cur.length) { cb.checked = true; showToast('Select at least 1 group.', 'error'); return; }
+    if (!cur.length && w.dataset.mgKind !== 'seg') { cb.checked = true; showToast('Select at least 1 group.', 'error'); return; }
     mgSyncWrap(w, cur);
   }, true);
   document.addEventListener('input', e => {
@@ -791,7 +859,9 @@
         <div class="grid-2"><div><label class="label">Email</label><input class="input" type="email" data-user-field="email" data-uid="${E(u.id)}" value="${E(u.email || '')}" placeholder="name@company.com" ${ro}/></div>
         <div><label class="label">Mobile no. (WhatsApp)</label><input class="input" type="tel" data-user-field="mobile" data-uid="${E(u.id)}" value="${E(u.mobile || '')}" placeholder="10-digit mobile" ${ro}/></div></div>
         <div><label class="label">Username</label><input class="input" value="@${E(u.username)}" disabled/></div>
-        <div><label class="label">🏷 Groups (Multi-Select · ${memberGroups(u).length} selected)</label>${multiGroupPickerHtml(memberGroups(u), { uid: u.id, disabled: !edit })}</div>
+        <div><label class="label">🧩 Segments (Multi-Select · ${userSegments(u).length} selected)</label>${multiGroupPickerHtml(userSegments(u), { kind: 'seg', uid: u.id, disabled: !edit })}</div>
+        <div><label class="label">🏷 Groups ${userSegments(u).length ? 'of ' + E(userSegments(u).join(', ')) : ''} (Multi-Select · ${memberGroups(u).length} selected)</label>${groupPickerForSegments(userSegments(u), memberGroups(u), { uid: u.id, disabled: !edit })}
+        ${memberGroups(u).some(g => !groupsForSegments(userSegments(u)).includes(g)) ? `<div class="hint" style="color:var(--amber,#F59E0B);margin-top:3px;">⚠ ${E(memberGroups(u).filter(g => !groupsForSegments(userSegments(u)).includes(g)).join(', '))} is not in the selected segment(s).</div>` : ''}</div>
         ${edit && u.id !== me().id ? `<div class="set-row"><span>Account active<div class="hint">Turn off to stop this user from signing in</div></span>${sw(!u.disabled, `data-tm-active="${E(u.id)}"`)}</div>` : ''}
       </div>
       <div class="card stack-sm">
@@ -844,7 +914,7 @@
         ${edit ? '<button class="btn btn-ghost" data-action="tm-back" style="align-self:flex-start;padding:4px 10px;font-size:11.5px;">← All users</button>' : ''}
         <div class="row" style="gap:12px;">${u.avatar ? `<img class="tm-av lg" src="${E(u.avatar)}" alt="" style="object-fit:cover;"/>` : `<div class="tm-av lg" style="background:${colorOf(u.id)}">${E(ini(u.fullName))}</div>`}
         <div class="tm-mid"><div style="font-size:16px;font-weight:800;">${E(u.fullName)}</div><div class="hint">@${E(u.username)} · ${E(lastSeen(u))}</div>
-        <div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap;"><span class="badge badge-blue">${E(roleName(u))}</span>${(memberGroups(u).length ? memberGroups(u) : [u.group || '-']).map(g => `<span class="badge badge-gray">🏷 ${E(g)}</span>`).join('')}${u.disabled ? '<span class="badge badge-red">Disabled</span>' : ''}</div></div></div>
+        <div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap;"><span class="badge badge-blue">${E(roleName(u))}</span>${userSegments(u).map(sg => `<span class="badge badge-purple">🧩 ${E(sg)}</span>`).join('')}${(memberGroups(u).length ? memberGroups(u) : [u.group || '-']).map(g => `<span class="badge badge-gray">🏷 ${E(g)}</span>`).join('')}${u.disabled ? '<span class="badge badge-red">Disabled</span>' : ''}</div></div></div>
         <div class="tm-sub">${[['contact', '📇 Contact & Device'], ['role', '🎭 Role & Access'], ['pass', '🔑 Password']].map(([k, l]) => `<button data-action="tm-det-tab" data-val="${k}" class="${t === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       </div>
       ${t === 'role' ? roleTab(u, edit) : t === 'pass' ? passTab(u, edit) : contactTab(u, edit)}`;
@@ -887,7 +957,7 @@
         <div class="label" style="margin:0;">🏷 Groups</div>
         <div class="hint">Users of a group show in Assign To after the group is picked. A user can be in several groups.</div>
         ${allGroups().map(g => { const n = groupUse(g); const open = state.tmGroupOpen === g; const mem = appData.users.filter(u => !u.disabled && memberGroups(u).includes(g)); return `<div style="padding:8px 0;border-bottom:1px solid var(--border-subtle);">
-          <div class="row-between"><div><b>${E(g)}</b><div class="hint">👤 ${n.users} users · 📋 ${n.tasks} tasks</div></div>
+          <div class="row-between"><div><b>${E(g)}</b><div class="hint">${segmentsOfGroup(g).length ? '🧩 ' + E(segmentsOfGroup(g).join(', ')) + ' · ' : ''}👤 ${n.users} users · 📋 ${n.tasks} tasks</div></div>
           <div class="row" style="gap:5px;"><button class="btn ${open ? 'btn-primary' : 'btn-ghost'}" data-action="tm-group-open" data-val="${E(g)}" style="padding:4px 9px;font-size:11px;">${open ? '✓ Done' : '👤 Members'}</button>
           <button class="btn btn-ghost" data-action="tm-group-rename" data-val="${E(g)}" style="padding:4px 9px;font-size:11px;" title="Rename group safely">✏ Rename</button>
           ${n.users || n.tasks ? '' : `<button class="btn btn-ghost" data-action="tm-group-del" data-val="${E(g)}" style="padding:4px 9px;font-size:11px;">🗑</button>`}</div></div>
@@ -901,6 +971,30 @@
       </form>`;
   }
 
+  function segmentsTab() {
+    const segs = allSegments();
+    return `<div class="card stack-sm">
+        <div class="label" style="margin:0;">🧩 Segments</div>
+        <div class="hint">Segment → Groups. One segment can have many groups. In a user's settings the segment is picked first, then only its groups are offered.</div>
+        ${segs.map(sg => { const n = segUse(sg); const gs = segGroups(sg); const open = state.tmSegOpen === sg; const usersOpen = state.tmSegUsers === sg; const mem = appData.users.filter(u => !u.disabled && userSegments(u).includes(sg)); return `<div style="padding:8px 0;border-bottom:1px solid var(--border-subtle);">
+          <div class="row-between" style="gap:6px;flex-wrap:wrap;"><div><b>🧩 ${E(sg)}</b><div class="hint">🏷 ${n.groups} groups · 👤 ${n.users} users · 📋 ${n.tasks} tasks</div></div>
+          <div class="row" style="gap:5px;flex-wrap:wrap;"><button class="btn ${open ? 'btn-primary' : 'btn-ghost'}" data-action="tm-seg-open" data-val="${E(sg)}" style="padding:4px 9px;font-size:11px;">${open ? '✓ Done' : '🏷 Groups'}</button>
+          <button class="btn ${usersOpen ? 'btn-primary' : 'btn-ghost'}" data-action="tm-seg-users" data-val="${E(sg)}" style="padding:4px 9px;font-size:11px;">${usersOpen ? '✓ Done' : '👤 Users'}</button>
+          <button class="btn btn-ghost" data-action="tm-seg-rename" data-val="${E(sg)}" style="padding:4px 9px;font-size:11px;">✏ Rename</button>
+          ${n.users || n.tasks ? '' : `<button class="btn btn-ghost" data-action="tm-seg-del" data-val="${E(sg)}" style="padding:4px 9px;font-size:11px;" title="Delete segment">🗑</button>`}</div></div>
+          ${open ? `<div class="nf-chips" style="margin-top:6px;">${allGroups().map(g => `<label class="nf-chip ${gs.includes(g) ? 'on' : ''}"><input type="checkbox" data-tm-seg-group="${E(sg)}" value="${E(g)}" ${gs.includes(g) ? 'checked' : ''}/>🏷 ${E(g)}</label>`).join('') || '<span class="hint">No groups yet — add them in the Groups tab.</span>'}</div><div class="hint" style="margin-top:4px;">Tick the groups that belong to ${E(sg)}. A group can be in more than one segment.</div>`
+          : `<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px;">${gs.map(g => `<span class="badge badge-gray">🏷 ${E(g)}</span>`).join('') || '<span class="hint">No groups yet — tap 🏷 Groups.</span>'}</div>`}
+          ${usersOpen ? `<div class="nf-chips" style="margin-top:6px;">${appData.users.filter(u => !u.disabled).map(u => `<label class="nf-chip ${userSegments(u).includes(sg) ? 'on' : ''}"><input type="checkbox" data-tm-seg-user="${E(sg)}" data-uid="${E(u.id)}" ${userSegments(u).includes(sg) ? 'checked' : ''}/>${E(u.fullName)}</label>`).join('')}</div>`
+          : (mem.length ? `<div class="hint" style="margin-top:3px;">👤 ${mem.map(u => E(u.fullName)).join(', ')}</div>` : '')}
+        </div>`; }).join('') || '<div class="hint">No segment yet.</div>'}
+      </div>
+      <form id="tm-seg-form" class="card stack-sm">
+        <div class="label" style="margin:0;">＋ Add a segment</div>
+        <div class="row" style="gap:6px;"><input name="s" class="input" placeholder="Segment name, e.g. DYED" maxlength="24" required/><button type="submit" class="btn btn-primary">Add</button></div>
+        <div class="hint">New segments also appear in the task form (Segment) and MoM.</div>
+      </form>`;
+  }
+
   window.renderPageUsers = function () {
     const u0 = me();
     if (!admin()) return `<div class="stack">${userDetail(u0, false)}</div>`;
@@ -910,20 +1004,21 @@
     const active = appData.users.filter(x => !x.disabled);
     let body;
     if (tab === 'roles') body = rolesTab();
+    else if (tab === 'segments') body = segmentsTab();
     else if (tab === 'groups') body = groupsTab();
     else if (sel) body = userDetail(sel, true);
     else {
       const q = String(state.tmSearch || '').toLowerCase();
-      const list = appData.users.filter(x => !q || (x.fullName + ' ' + x.username + ' ' + roleName(x) + ' ' + memberGroups(x).join(' ')).toLowerCase().indexOf(q) >= 0);
+      const list = appData.users.filter(x => !q || (x.fullName + ' ' + x.username + ' ' + roleName(x) + ' ' + memberGroups(x).join(' ') + ' ' + userSegments(x).join(' ')).toLowerCase().indexOf(q) >= 0);
       body = `<div class="card stack-sm">
         <input id="tm-search" class="input" placeholder="🔍 Search name, role, group" value="${E(state.tmSearch || '')}"/>
         <div>${list.map(userRow).join('') || '<div class="hint">No user found.</div>'}</div></div>`;
     }
     return `<div class="stack">
-      <div class="card row-between"><div><b style="font-size:15px;">👥 Team</b><div class="hint">${active.length} active users · ${customRoles().length + BASE_ROLES.length} roles · ${allGroups().length} groups</div></div>
+      <div class="card row-between"><div><b style="font-size:15px;">👥 Team</b><div class="hint">${active.length} active users · ${customRoles().length + BASE_ROLES.length} roles · ${allSegments().length} segments · ${allGroups().length} groups</div></div>
         <button data-action="open-create-user" class="btn btn-primary" style="padding:6px 11px;font-size:11.5px;">＋ User</button></div>
       ${weak.length && !sel ? `<div class="card" style="border-color:var(--red);background:rgba(239,68,68,.08);"><b style="color:var(--red);">⚠ ${weak.length} user${weak.length > 1 ? 's' : ''} still use the default password 1234</b><div class="hint">${weak.map(x => E(x.fullName)).join(', ')} · open the user › 🔑 Password.</div></div>` : ''}
-      <div class="tm-tabs">${[['users', `👥 Users (${appData.users.length})`], ['roles', `🎭 Roles (${customRoles().length + BASE_ROLES.length})`], ['groups', `🏷 Groups (${allGroups().length})`]].map(([k, l]) => `<button data-action="tm-tab" data-val="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="tm-tabs">${[['users', `👥 Users (${appData.users.length})`], ['roles', `🎭 Roles (${customRoles().length + BASE_ROLES.length})`], ['segments', `🧩 Segments (${allSegments().length})`], ['groups', `🏷 Groups (${allGroups().length})`]].map(([k, l]) => `<button data-action="tm-tab" data-val="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${body}
     </div>`;
   };
@@ -939,7 +1034,8 @@
       <div class="grid-2"><div><label class="label">Mobile no.</label><input name="mobile" type="tel" class="input" placeholder="10-digit mobile"/></div>
       <div><label class="label">Email</label><input name="email" type="email" class="input" placeholder="optional"/></div></div>
       <div><label class="label">Role</label><select name="role" class="select">${roleOptions('User', isDev())}</select></div>
-      <div><label class="label">🏷 Groups (Multi-Select) *</label>${multiGroupPickerHtml([allGroups()[0]].filter(Boolean), { name: 'multiGroups' })}</div>
+      <div><label class="label">🧩 Segments (Multi-Select)</label>${multiGroupPickerHtml([], { kind: 'seg', name: 'multiSegments' })}</div>
+      <div><label class="label">🏷 Groups (Multi-Select) * <span class="hint">— pick segment first to see its groups</span></label>${multiGroupPickerHtml([allGroups()[0]].filter(Boolean), { name: 'multiGroups' })}</div>
       <div class="perm-grid">${perm('ADD', 'Add task', true)}${perm('EDIT', 'Edit task', true)}${perm('PRINT', 'Print', true)}${perm('DELETE', 'Delete task', false)}${perm('REPORT_VIEW', 'View reports', true)}${perm('REPORT_EXPORT', 'Export reports', false)}</div>
       <div class="hint">More permissions later in the user › 🎭 Role & Access.</div>
       <div class="row" style="justify-content:flex-end;gap:6px;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Create user</button></div>
@@ -987,6 +1083,25 @@
         return;
       }
       case 'tm-group-open': stopEv(e); state.tmGroupOpen = state.tmGroupOpen === val ? null : val; render(); return;
+      case 'tm-seg-open': stopEv(e); state.tmSegOpen = state.tmSegOpen === val ? null : val; render(); return;
+      case 'tm-seg-users': stopEv(e); state.tmSegUsers = state.tmSegUsers === val ? null : val; render(); return;
+      case 'tm-seg-del': {
+        stopEv(e); if (!admin()) return;
+        const n = segUse(val); if (n.users || n.tasks) return showToast('This segment is in use.', 'error');
+        const f = segField(); if (f) f.options = splitOpts(f.options).filter(x => x !== val).join(',');
+        const m = Object.assign({}, segMap()); delete m[val]; S().segments = m;
+        addLog('SETTINGS', `Segment removed: ${val}`); saveData(); render(); return;
+      }
+      case 'tm-seg-rename': {
+        stopEv(e); if (!admin()) return;
+        const n = segUse(val);
+        openModal('✏ Rename Segment · ' + val, `<form id="tm-seg-rename-form" data-old="${E(val)}" class="stack-sm">
+          <div class="hint">${n.users} user(s), ${n.tasks} task(s) and ${n.groups} group link(s) will be updated.</div>
+          <input name="newName" class="input" required maxlength="24" value="${E(val)}" autocomplete="off"/>
+          <div class="row" style="justify-content:flex-end;gap:6px;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">✓ Rename</button></div>
+        </form>`);
+        return;
+      }
       case 'tm-group-rename': {
         stopEv(e); if (!admin()) return;
         const oldG = String(val || '').trim();
@@ -1029,6 +1144,7 @@
         stopEv(e); if (!admin()) return;
         const n = groupUse(val); if (n.users || n.tasks) return showToast('This group is in use.', 'error');
         const f = groupField(); if (f) f.options = String(f.options || '').split(',').map(s => s.trim()).filter(g => g && g !== val).join(',');
+        { const m = Object.assign({}, segMap()); Object.keys(m).forEach(k => { m[k] = (m[k] || []).filter(x => x !== val); }); S().segments = m; }
         addLog('SETTINGS', `Group removed: ${val}`); saveData(); render(); return;
       }
       case 'tm-del-user': {
@@ -1154,6 +1270,17 @@
       const u = userById(el.dataset.tmGroup); if (!u || !admin()) return;
       addLog('SETTINGS', `${u.fullName} group: ${u.group} → ${el.value}`); u.group = el.value; u.groups = (u.groups || []).filter(g => g !== el.value); u.updatedAt = Date.now(); saveData(); showToast('Group saved', 'success'); render(); return;
     }
+    if (el.dataset.tmSegGroup) {
+      if (!admin()) { el.checked = !el.checked; return; }
+      const sg = el.dataset.tmSegGroup; const cur = segGroups(sg);
+      setSegGroups(sg, el.checked ? cur.concat(el.value) : cur.filter(g => g !== el.value));
+      addLog('SETTINGS', `Segment ${sg} ${el.checked ? '+' : '−'} group ${el.value}`); saveData(); render(); return;
+    }
+    if (el.dataset.tmSegUser) {
+      const u = userById(el.dataset.uid); if (!u || !admin()) return;
+      const sg = el.dataset.tmSegUser; const cur = userSegments(u);
+      applySegmentsToUser(u, el.checked ? cur.concat(sg) : cur.filter(x => x !== sg)); render(); return;
+    }
     if (el.dataset.tmMember) {
       const u = userById(el.dataset.uid); if (!u || !admin()) return;
       if (setMember(u, el.dataset.tmMember, el.checked)) saveData();
@@ -1190,6 +1317,22 @@
       addLog('SETTINGS', `Role added: ${name} (like ${base}, edit ${limitLabel(L[name])})`); saveData(); showToast(`Role ${name} added`, 'success'); render(); return;
     }
     if (f.id === 'tm-group-form') { stopEv(e); if (!admin()) return; addGroup(new FormData(f).get('g')); return; }
+    if (f.id === 'tm-seg-form') { stopEv(e); if (!admin()) return; addSegment(new FormData(f).get('s')); return; }
+    if (f.id === 'tm-seg-rename-form') {
+      stopEv(e); if (!admin()) return;
+      const oldS = String(f.dataset.old || ''); const newS = normName(new FormData(f).get('newName'));
+      if (!newS || newS === oldS) return closeModal();
+      if (allSegments().some(x => x.toUpperCase() === newS.toUpperCase())) return showToast('Segment "' + newS + '" already exists.', 'error');
+      const sf = segField(); if (sf) sf.options = splitOpts(sf.options).map(x => x === oldS ? newS : x).join(',');
+      const m = Object.assign({}, segMap()); m[newS] = m[oldS] || []; delete m[oldS]; S().segments = m;
+      const now = Date.now();
+      appData.users.forEach(u => { if (userSegments(u).includes(oldS)) { u.segments = [...new Set(u.segments.map(x => x === oldS ? newS : x))]; u.updatedAt = now; } });
+      (appData.tasks || []).concat(appData.trash || []).forEach(t => { if (t.SEGMENT === oldS) { t.SEGMENT = newS; t.updatedAt = now; } });
+      (appData.recurrences || []).forEach(r => { if (r.template && r.template.SEGMENT === oldS) r.template.SEGMENT = newS; });
+      (appData.mom || []).forEach(x => { if (x.segment === oldS) { x.segment = newS; x.updatedAt = now; } });
+      if (state.tmSegOpen === oldS) state.tmSegOpen = newS;
+      addLog('SETTINGS', `Segment renamed: ${oldS} → ${newS}`); saveData(); closeModal(); showToast(`Segment renamed: ${oldS} → ${newS} ✓`, 'success'); render(); return;
+    }
     if (f.id === 'tm-group-rename-form') {
       stopEv(e); if (!admin()) return;
       const oldG = String(f.dataset.old || '').trim();
@@ -1229,6 +1372,7 @@
         }
       });
       (appData.attachments || []).forEach(a => { if (a.group === oldG) a.group = newG; });
+      { const m = Object.assign({}, segMap()); Object.keys(m).forEach(k => { m[k] = [...new Set((m[k] || []).map(x => x === oldG ? newG : x))]; }); S().segments = m; }
       (appData.logs || []).forEach(l => { if (l.group === oldG) l.group = newG; });
       if (state.tmGroupOpen === oldG) state.tmGroupOpen = newG;
       if (state.filters && state.filters.taskGroup === oldG) state.filters.taskGroup = newG;
@@ -1254,7 +1398,8 @@
       const pickedGrps = [...new Set(String(fd.get('multiGroups') || '').split(',').map(x => x.trim()).filter(Boolean))];
       const mainGrp = pickedGrps[0] || allGroups()[0] || '';
       const extraGrps = pickedGrps.slice(1).filter(g => g !== mainGrp);
-      const nu = { id: 'U-' + Date.now(), username, passHash: hashPassword(username, pw), fullName, role: 'User', group: mainGrp, groups: extraGrps, mobile: String(fd.get('mobile') || '').trim(), email: String(fd.get('email') || '').trim(), deptAccess: pickedGrps.length ? pickedGrps : [], perms: {} };
+      const pickedSegs = [...new Set(String(fd.get('multiSegments') || '').split(',').map(x => x.trim()).filter(Boolean))];
+      const nu = { id: 'U-' + Date.now(), username, passHash: hashPassword(username, pw), fullName, role: 'User', group: mainGrp, groups: extraGrps, segments: pickedSegs, mobile: String(fd.get('mobile') || '').trim(), email: String(fd.get('email') || '').trim(), deptAccess: pickedGrps.length ? pickedGrps : [], perms: {} };
       ['ADD', 'EDIT', 'PRINT', 'DELETE', 'REPORT_VIEW', 'REPORT_EXPORT'].forEach(k => { nu.perms[k] = fd.get('p' + k) === 'on'; });
       Object.assign(nu.perms, { REPORT_CONFIG: false, DEADLINE_CHANGE: nu.perms.EDIT, SEND_REMINDER: true, UPLOAD_FILES: true, CHAT_VIEW: true, CHAT_SEND: true, CHAT_DM: true, CHAT_FILES: true, CHAT_DELETE_ANY: false });
       applyRoleValue(nu, roleV);
