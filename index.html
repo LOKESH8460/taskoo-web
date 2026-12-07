@@ -2213,6 +2213,8 @@
           render();
           break;
         case 'quick-login': {
+          // v9.0.3: password-less sign-in removed (handled with password check in ext-ui.js)
+          return;
           const u = appData.users.find(x => x.id === btn.dataset.uid);
           if (!u) return;
           state.currentUserId = u.id;
@@ -2235,6 +2237,7 @@
           exportLogsCsv();
           break;
         case 'reset-demo':
+          if (!getCurrentUser || getCurrentUser().role !== 'Developer') return;
           openConfirm('Reset Demo Data?', 'Restore all 5 demo tasks, 5 roles, sub-tasks, attachments, logs and dynamic forms?', 'Reset Now', () => {
             try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
             const fresh = buildSeedData();
@@ -2352,6 +2355,7 @@
           openCreateUserModal();
           break;
         case 'switch-user': {
+          if (typeof isFullAccess !== 'function' || !isFullAccess()) return;
           const u = appData.users.find(x => x.id === btn.dataset.uid);
           if (!u) return;
           state.currentUserId = u.id;
@@ -2722,6 +2726,7 @@
   <script src="ext-ui.js"></script>
   <script src="ext-plus.js"></script>
   <script src="ext-chat.js"></script>
+  <script src="ext-mom.js"></script>
   <script src="ext-team.js"></script>
   <script src="ext-desk.js"></script>
   <script src="ext-update.js"></script>
