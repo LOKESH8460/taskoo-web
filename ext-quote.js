@@ -55,15 +55,75 @@
     if (d === 0) return { k: 'ok', t: 'Valid till today', c: 'badge-amber' };
     return { k: 'ok', t: `Valid · ${d} day${d === 1 ? '' : 's'} left`, c: d <= 3 ? 'badge-amber' : 'badge-emerald' };
   }
-  function waText(q) {
-    const L = [`*RATE QUOTE #${q.no}*`, `Date: ${dmyTime(q.dateTime)}`, `Sales person: ${salesName(q)}`];
-    if (q.purpose) L.push(`Purpose: ${q.purpose}`);
-    if (q.notes) L.push(`Notes: ${q.notes}`);
-    if (q.tag) L.push(`Tag: ${q.tag}`);
-    if (q.validDate) L.push(`Valid till: ${dmy(q.validDate)}`);
-    return L.join('\n');
+  /* ---------- segment / department ---------- */
+  const splitNames = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  function segOptions() {
+    const pf = getPrimaryForm && getPrimaryForm(); const f = pf && pf.fields.find(x => x.key === 'SEGMENT');
+    const o = splitNames(f && f.options);
+    return o;
   }
+  function deptOptions(d) {
+    const all = window.allGroups ? allGroups() : [];
+    const gs = d.segment && window.taskooSegments ? taskooSegments.groupsOf(d.segment) : [];
+    return gs.length ? gs : all;
+  }
+  /* same lists as the task create form: SEGMENT field options; GROUP = the departments this user may use */
+  const pField = k => { const pf = getPrimaryForm && getPrimaryForm(); return pf && pf.fields.find(x => x.key === k); };
+  const fieldLabel = (k, def) => { const f = pField(k); return (f && f.label) || def; };
+  const fieldReq = k => { const f = pField(k); return !!(f && f.required); };
+  /** like the task form: a segment with departments limits the list to them (ext-dept cascade) */
+  function deptChoices(seg) {
+    const base = deptBase(); const gs = seg && window.taskooSegments ? taskooSegments.groupsOf(seg) : [];
+    return gs.length ? base.filter(g => gs.includes(g)) : base;
+  }
+  function deptBase() {
+    const u = me(); const full = u && (u.role === 'Admin' || u.role === 'Developer');
+    const own = full ? [] : [...new Set([u.group].concat(u.groups || [], u.deptAccess || []).filter(g => g && g !== 'ALL'))];
+    if (own.length) return own;
+    const f = pField('GROUP'); const o = splitNames(f && f.options);
+    return o.length ? o : (window.allGroups ? allGroups() : []);
+  }
+  const groupsOfUser = u => (window.memberGroups ? memberGroups(u) : [u.group]);
+  function inSeg(u, seg) {
+    if (!seg || !window.taskooSegments) return true;
+    const sg = taskooSegments.groupsOf(seg);
+    return taskooSegments.userSegments(u).includes(seg) || groupsOfUser(u).some(g => sg.includes(g));
+  }
+  const inDept = (u, dep) => !!dep && groupsOfUser(u).includes(dep);
+  /** every user; department members first, then the segment's users */
+  function segUsers(d, list) {
+    const sc = u => (inDept(u, d.department) ? 2 : 0) + (d.segment && inSeg(u, d.segment) ? 1 : 0);
+    return list.slice().sort((a, b) => (sc(b) - sc(a)) || lc(a.username || a.fullName).localeCompare(lc(b.username || b.fullName)));
+  }
+
+  /* ---------- WhatsApp templates ---------- */
+  const PH = ['name', 'id', 'date', 'sales', 'sales_name', 'segment', 'department', 'purpose', 'notes', 'tag', 'valid', 'days_left'];
+  const DEFAULT_TPLS = [
+    { id: 'formal', name: 'Rate Quote — Formal', body: 'Dear {{name}},\n\nGreetings! Please find our rate quote below:\n\n🧾 *Rate Quote #{{id}}*\n📅 Date: {{date}}\n🏢 Segment: {{segment}}\n🏬 Department: {{department}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n🏷 Tag: {{tag}}\n⏳ Valid till: *{{valid}}* ({{days_left}})\n\nFor any query please contact {{sales_name}}.\n\nThank you.' },
+    { id: 'short', name: 'Short', body: '*Rate Quote #{{id}}* · {{purpose}}\n{{notes}}\nValid till *{{valid}}* — {{sales_name}}' },
+    { id: 'remind', name: 'Validity reminder', body: 'Hello {{name}},\n\nGentle reminder: our *Rate Quote #{{id}}* ({{purpose}}) is valid till *{{valid}}* — {{days_left}}.\nPlease confirm before the validity ends.\n\n— {{sales_name}}' },
+    { id: 'hindi', name: 'Hinglish', body: 'Namaste {{name}} ji 🙏\n\nAapke liye *Rate Quote #{{id}}* taiyaar hai.\n📅 Tarikh: {{date}}\n🏢 Segment: {{segment}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n⏳ Valid: *{{valid}}* tak ({{days_left}})\n\nKoi bhi sawaal ho to {{sales_name}} se sampark karein. Dhanyavaad!' }
+  ];
+  const tpls = () => (Array.isArray(S().quoteWaTemplates) && S().quoteWaTemplates.length ? S().quoteWaTemplates : DEFAULT_TPLS);
+  const canTpl = () => isFull() || me().role === 'HOD';
+  function vars(q) {
+    const dl = q.validDate ? daysBetween(today(), q.validDate) : null;
+    return { id: String(q.no || ''), date: dmyTime(q.dateTime), sales: salesName(q), sales_name: salesFull(q) || salesName(q), segment: q.segment || '', department: q.department || '', purpose: q.purpose || '', notes: q.notes || '', tag: q.tag || '', valid: dmy(q.validDate),
+      days_left: dl === null ? '' : dl < 0 ? 'expired' : dl === 0 ? 'valid till today' : `${dl} day${dl === 1 ? '' : 's'} left` };
+  }
+  /** fill a template; a line whose placeholders are all empty is dropped. keepName leaves {{name}} for later. */
+  function fill(body, q, keepName) {
+    const V = vars(q);
+    return String(body || '').split('\n').filter(line => {
+      const ks = [...line.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]).filter(k => k !== 'name' && k in V);
+      return !ks.length || ks.some(k => String(V[k]).trim());
+    }).map(line => line.replace(/\{\{(\w+)\}\}/g, (m, k) => (k === 'name' ? (keepName ? m : 'Sir/Madam') : (k in V ? V[k] : m)))).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  const personal = (msg, name) => String(msg || '').replace(/\{\{name\}\}/g, name || 'Sir/Madam');
+  const waText = q => fill(tpls()[0].body, q, false);
   const waLink = q => 'https://api.whatsapp.com/send?phone=&text=' + encodeURIComponent(waText(q));
+  const waTo = (phone, text) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+  function normPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '0') d = d.slice(1); if (d.length === 10) d = '91' + d; return d.length >= 11 && d.length <= 15 ? d : ''; }
   const visible = () => appData.quotes.filter(canSee).sort((a, b) => (Number(b.no) || 0) - (Number(a.no) || 0));
 
   /* ---------- styles ---------- */
@@ -87,6 +147,27 @@
   .rq-wa .input{flex:1;min-width:0;font-size:12px}
   .rq-wa a{white-space:nowrap;background:#25D366;color:#fff;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700;text-decoration:none}
   .rq-card{cursor:pointer}
+  .rq-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .rq-sh-row>label{display:block;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px}
+  .rq-sh-row>label .hint{text-transform:none;font-weight:400;letter-spacing:0}
+  .rq-ppl{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:4px}
+  .rq-p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer}
+  .rq-p:hover{background:var(--bg-input)}
+  .rq-p.off{opacity:.5;cursor:not-allowed}
+  .rq-p input{width:16px;height:16px;flex:none}
+  .rq-p .rq-tagd{font-size:10px;font-weight:700;color:var(--primary,#3b82f6);border:1px solid currentColor;border-radius:6px;padding:0 5px}
+  .rq-av{width:26px;height:26px;border-radius:50%;background:var(--primary,#3b82f6);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex:none}
+  .rq-pn{display:flex;flex-direction:column;min-width:0;flex:1}
+  .rq-pn b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rq-pn small{font-size:11px;color:var(--text-muted)}
+  .rq-q{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--border);border-radius:10px;margin-bottom:5px}
+  .rq-q a{background:#25D366;color:#fff;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+  .rq-q.done a{background:transparent;color:#25D366;border:1px solid #25D366}
+  .rq-q.next{border-color:#25D366;box-shadow:0 0 0 2px rgba(37,211,102,.18)}
+  .rq-q.bad{border-color:#ef4444}
+  .rq-msg{font-size:12.5px;line-height:1.45;resize:vertical;width:100%;box-sizing:border-box}
+  .rq-shgrid{display:grid;grid-template-columns:1fr;gap:12px}
+  @media (min-width:900px){.rq-shgrid{grid-template-columns:1fr 1fr}}
   .rq-no{display:inline-flex;min-width:30px;height:30px;padding:0 6px;border-radius:9px;background:var(--primary,#3b82f6);color:#fff;font-weight:800;font-size:13px;align-items:center;justify-content:center}
   @container (min-width: 600px){
     .rq-f{grid-template-columns:170px 1fr;align-items:center;gap:12px}
@@ -98,7 +179,7 @@
   /* ---------- draft ---------- */
   function newDraft() {
     const u = me(); const dt = nowLocal();
-    return { no: nextNo(), dateTime: dt, salesUserId: u.id, salesPerson: u.username, notes: '', purpose: '', tag: '', validDate: addDays(ymdOf(dt), validDays()), validAuto: true };
+    return { no: nextNo(), dateTime: dt, salesUserId: u.id, salesPerson: u.username, segment: '', department: u.group && u.group !== 'ALL' ? u.group : '', notes: '', purpose: '', tag: '', validDate: addDays(ymdOf(dt), validDays()), validAuto: true };
   }
   const toDraft = q => Object.assign({}, q, { validAuto: false });
   function syncFromDom() {
@@ -116,7 +197,7 @@
     if (days) days.value = d.validDate ? String(daysBetween(ymdOf(d.dateTime), d.validDate)) : '';
     document.querySelectorAll('.rq-chips [data-rq-plus]').forEach(b => b.classList.toggle('on', !!d.validDate && daysBetween(ymdOf(d.dateTime), d.validDate) === +b.dataset.rqPlus));
     const wa = document.getElementById('rq-wa-link'); const a = document.getElementById('rq-wa-go');
-    if (wa) wa.value = waLink(d); if (a) a.href = waLink(d);
+    if (wa) wa.value = waLink(d);
   }
 
   /* ---------- screens ---------- */
@@ -140,11 +221,11 @@
       <div class="stack-sm" id="rq-list">
       ${list.map(q => {
         const v = validity(q);
-        const hay = ['#' + q.no, q.no, salesName(q), salesFull(q), q.purpose, q.tag, q.notes].join(' ').toLowerCase();
+        const hay = ['#' + q.no, q.no, salesName(q), salesFull(q), q.segment, q.department, q.purpose, q.tag, q.notes].join(' ').toLowerCase();
         return `<div class="card rq-card anim-card" data-action="rq-open" data-id="${E(q.id)}" data-hay="${E(hay)}" style="border-left:3px solid ${v.k === 'exp' ? '#EF4444' : '#10B981'};">
           <div class="row-between" style="gap:8px;">
-            <span class="row" style="gap:8px;min-width:0;"><span class="rq-no">${E(q.no)}</span><span style="min-width:0;"><b style="font-size:13.5px;">${E(q.purpose || 'Rate quote')}</b><div class="hint" style="font-size:11.5px;">👤 ${E(salesName(q))} · 📅 ${E(dmyTime(q.dateTime))}</div></span></span>
-            <span class="badge ${v.c}" style="white-space:nowrap;">${E(v.t)}</span>
+            <span class="row" style="gap:8px;min-width:0;"><span class="rq-no">${E(q.no)}</span><span style="min-width:0;"><b style="font-size:13.5px;">${E(q.purpose || 'Rate quote')}</b><div class="hint" style="font-size:11.5px;">👤 ${E(salesName(q))} · 📅 ${E(dmyTime(q.dateTime))}${q.segment ? ' · 🏢 ' + E(q.segment) : ''}${q.department ? ' · ' + E(q.department) : ''}${(q.shares || []).length ? ' · 📤 ' + q.shares.length + ' sent' : ''}</div></span></span>
+            <span class="row" style="gap:6px;"><span class="badge ${v.c}" style="white-space:nowrap;">${E(v.t)}</span><button type="button" class="btn btn-ghost" data-action="rq-share-card" data-id="${E(q.id)}" title="Send on WhatsApp" style="padding:4px 8px;font-size:13px;">📤</button></span>
           </div>
           ${q.notes || q.tag ? `<div class="hint" style="font-size:11.5px;margin-top:5px;">${q.tag ? `<span class="badge badge-blue">🏷 ${E(q.tag)}</span> ` : ''}${E(q.notes || '')}</div>` : ''}
         </div>`;
@@ -156,7 +237,7 @@
   function renderEditor(d) {
     const ro = d.id && !canEdit(appData.quotes.find(x => x.id === d.id) || d);
     const dis = ro ? 'disabled' : '';
-    const us = users(); const cur = userById(d.salesUserId);
+    const us = segUsers(d, users()); const cur = userById(d.salesUserId); const curIn = us.some(u => u.id === d.salesUserId);
     const tags = [...new Set(appData.quotes.map(q => q.tag).filter(Boolean))].slice(0, 80);
     const purposes = [...new Set(appData.quotes.map(q => q.purpose).filter(Boolean))].slice(0, 80);
     const days = d.validDate ? daysBetween(ymdOf(d.dateTime), d.validDate) : '';
@@ -169,10 +250,12 @@
       <form id="rq-form" class="card rq-form" autocomplete="off" onsubmit="return false">
         <div class="rq-f"><label>Rate_quote_id<b>*</b></label><input class="input" value="${E(d.no)}" readonly tabindex="-1"/></div>
         <div class="rq-f"><label>Date_time</label><input class="input" type="datetime-local" step="1" data-rq="dateTime" value="${E(String(d.dateTime || '').slice(0, 19))}" ${dis}/></div>
+        <div class="rq-f"><label>${E(fieldLabel('SEGMENT', 'Segment'))}${fieldReq('SEGMENT') ? '<b>*</b>' : ''}</label><select name="SEGMENT" class="input" data-rq="segment" ${dis}><option value="">Select...</option>${[...new Set(segOptions().concat(d.segment ? [d.segment] : []))].map(x => `<option value="${E(x)}" ${d.segment === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select></div>
+        <div class="rq-f"><label>${E(fieldLabel('GROUP', 'Department'))}${fieldReq('GROUP') ? '<b>*</b>' : ''}</label><select name="GROUP" class="input" data-rq="department" ${dis}><option value="">Select...</option>${[...new Set(deptChoices(d.segment).concat(d.department ? [d.department] : []))].map(x => `<option value="${E(x)}" ${d.department === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select></div>
         <div class="rq-f"><label>Sales person<b>*</b></label><select class="input" data-rq="salesUserId" ${dis}>
           <option value="">— Select username —</option>
           ${us.map(u => `<option value="${E(u.id)}" ${u.id === d.salesUserId ? 'selected' : ''}>${E(u.username)}</option>`).join('')}
-          ${d.salesUserId && !cur ? `<option value="${E(d.salesUserId)}" selected>${E(d.salesPerson || '?')}</option>` : ''}
+          ${d.salesUserId && !curIn ? `<option value="${E(d.salesUserId)}" selected>${E(cur ? cur.username : (d.salesPerson || '?'))}</option>` : ''}
         </select></div>
         <div class="rq-f top"><label>Valid date</label><div>
           <div class="rq-valid"><input class="input" type="date" data-rq="validDate" value="${E(d.validDate || '')}" ${dis}/>
@@ -182,7 +265,7 @@
         <div class="rq-f top"><label>Notes</label><textarea class="input" rows="2" data-rq="notes" style="resize:vertical;" ${dis}>${E(d.notes || '')}</textarea></div>
         <div class="rq-f"><label>Purpose</label><input class="input" list="rq-purposes" data-rq="purpose" value="${E(d.purpose || '')}" ${dis}/></div>
         <div class="rq-f"><label>Tag</label><input class="input" list="rq-tags" data-rq="tag" value="${E(d.tag || '')}" ${dis}/></div>
-        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><input class="input" id="rq-wa-link" value="${E(waLink(d))}" readonly tabindex="-1"/><a id="rq-wa-go" href="${E(waLink(d))}" target="_blank" rel="noopener" data-rq-wa="1">📤 Share</a></div></div>
+        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><input class="input" id="rq-wa-link" value="${E(waLink(d))}" readonly tabindex="-1"/><a id="rq-wa-go" href="#" data-action="rq-share">📤 Send</a></div></div>
         ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -215,15 +298,17 @@
   }
 
   /* ---------- save / delete ---------- */
-  function save() {
+  function save(keep) {
     syncFromDom();
     const d = state.quoteDraft; const u = me(); const now = Date.now();
-    if (!d.salesUserId) { showToast('Select the sales person.', 'error'); return; }
-    if (!d.dateTime) { showToast('Enter the date & time.', 'error'); return; }
-    const data = { dateTime: String(d.dateTime).slice(0, 19), salesUserId: d.salesUserId, salesPerson: d.salesPerson, notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
+    if (!d.salesUserId) { showToast('Select the sales person.', 'error'); return null; }
+    if (!d.dateTime) { showToast('Enter the date & time.', 'error'); return null; }
+    if (fieldReq('SEGMENT') && !d.segment) { showToast(`Select the ${fieldLabel('SEGMENT', 'segment').toLowerCase()}.`, 'error'); return null; }
+    if (fieldReq('GROUP') && !d.department) { showToast(`Select the ${fieldLabel('GROUP', 'department').toLowerCase()}.`, 'error'); return null; }
+    const data = { dateTime: String(d.dateTime).slice(0, 19), salesUserId: d.salesUserId, salesPerson: d.salesPerson, segment: d.segment || '', department: d.department || '', notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
     let q = d.id && appData.quotes.find(x => x.id === d.id);
     if (q) {
-      if (!canEdit(q)) { showToast('Only the creator, sales person or Admin can edit this quote.', 'error'); return; }
+      if (!canEdit(q)) { showToast('Only the creator, sales person or Admin can edit this quote.', 'error'); return null; }
       Object.assign(q, data, { updatedAt: now, updatedBy: u.fullName });
       addLog('EDITED', `Updated Rate Quote #${q.no}`);
     } else {
@@ -234,9 +319,10 @@
       addLog('ADDED', `Added Rate Quote #${no} (${salesName(q)})`);
     }
     q.whatsapp = waLink(q);
-    state.quoteDraft = null;
+    state.quoteDraft = keep ? toDraft(q) : null;
     window.saveData(); render();
     showToast(`✅ Rate Quote #${q.no} saved`, 'success');
+    return q;
   }
 
   /* ---------- events ---------- */
@@ -259,7 +345,16 @@
     refreshDerived();
   }, true);
   document.addEventListener('change', e => {
-    if (e.target.dataset && e.target.dataset.rq === 'salesUserId' && state.quoteDraft) { syncFromDom(); refreshDerived(); }
+    const k = e.target.dataset && e.target.dataset.rq;
+    if ((k === 'segment' || k === 'department') && state.quoteDraft) {
+      syncFromDom(); const d = state.quoteDraft;
+      clearTimeout(window.__rqSegT); window.__rqSegT = setTimeout(() => {
+        const d = state.quoteDraft; if (!d) return; syncFromDom();
+        if (k === 'segment') { const ok = deptChoices(d.segment); if (!ok.includes(d.department)) d.department = ok[0] || ''; }
+        render();
+      }, 0); return;
+    }
+    if (k === 'salesUserId' && state.quoteDraft) { syncFromDom(); refreshDerived(); }
   }, true);
 
   document.addEventListener('click', e => {
@@ -271,9 +366,9 @@
       const vd = document.querySelector('[data-rq="validDate"]'); if (vd) vd.value = d.validDate;
       refreshDerived(); return;
     }
-    if (e.target.closest('a[data-rq-wa]')) { const d = state.quoteDraft; if (d) addLog('WHATSAPP', `Rate Quote #${d.no} shared on WhatsApp`); return; }
     const btn = e.target.closest('[data-action^="rq-"]');
     if (!btn) return;
+    if (/^rq-(p-|copy$|tpl-)/.test(btn.dataset.action)) return; // WhatsApp window buttons: handled below
     stopEv(e);
     const q = btn.dataset.id ? appData.quotes.find(x => x.id === btn.dataset.id) : null;
     switch (btn.dataset.action) {
@@ -281,6 +376,14 @@
       case 'rq-new': state.quoteDraft = newDraft(); render(); return;
       case 'rq-open': if (q && canSee(q)) { state.quoteDraft = toDraft(q); render(); } return;
       case 'rq-save': save(); return;
+      case 'rq-share': {
+        const d = state.quoteDraft; if (!d) return;
+        const orig = d.id && appData.quotes.find(x => x.id === d.id);
+        const x = orig && !canEdit(orig) ? orig : save(true);
+        if (x) openShare(x);
+        return;
+      }
+      case 'rq-share-card': if (q && canSee(q)) openShare(q); return;
       case 'rq-cancel': {
         const d = state.quoteDraft; const orig = d && d.id && appData.quotes.find(x => x.id === d.id);
         const ro = orig && !canEdit(orig);
@@ -315,5 +418,149 @@
     S().quoteValidDays = n; addLog('SETTINGS', `Rate Quote default validity set to ${n} days`); window.saveData(); closeModal(); render();
   }, true);
 
-  window.taskooQuote = { waText, waLink, validity, salesName, salesFull, dmyTime };
+  /* ---------- v9.5.1 WhatsApp: templates + send to many people ---------- */
+  /** every active user with the mobile number saved in their profile (Team › user › Mobile no.) */
+  function people(q) {
+    const list = appData.users.filter(u => !u.disabled && u.role !== 'Developer');
+    return segUsers(q || {}, list).map(u => ({ id: u.id, name: u.fullName || u.username, user: u.username || '', phone: normPhone(u.mobile), seg: inSeg(u, q && q.segment) && !!(q && q.segment), dep: inDept(u, q && q.department) }));
+  }
+  function parseExtra(t) {
+    return String(t || '').split(/\n|;/).map(x => x.trim()).filter(Boolean).map((raw, i) => {
+      const m = raw.match(/^(.*?)[\s,:\-–]*(\+?\d[\d\s\-]{8,})$/);
+      return { id: 'x' + i, raw, name: m ? m[1].trim() : '', phone: normPhone(m ? m[2] : raw) };
+    });
+  }
+  const shareQuote = () => state.rqShare && appData.quotes.find(x => x.id === state.rqShare.qid);
+  function openShare(q) {
+    const prev = state.rqShare && state.rqShare.qid === q.id ? state.rqShare : null;
+    state.rqShare = prev || { qid: q.id, tpl: (state.rqShare && state.rqShare.tpl) || tpls()[0].id, sel: [], extra: '', sent: {}, msg: null };
+    renderShare();
+  }
+  function renderShare() {
+    const sh = state.rqShare; const q = shareQuote(); if (!q) return;
+    const T = tpls(); const t = T.find(x => x.id === sh.tpl) || T[0]; sh.tpl = t.id;
+    const ppl = people(q); const sel = new Set(sh.sel);
+    const msg = sh.msg !== null ? sh.msg : fill(t.body, q, true);
+    const segN = ppl.filter(p => p.phone && (q.department ? p.dep : p.seg)).length;
+    openModal(`📤 WhatsApp · Rate Quote #${E(q.no)}`, `<div class="stack rq-share">
+      <div class="rq-shgrid">
+        <div class="stack-sm">
+          <div class="rq-sh-row"><label>Template</label><div class="row" style="gap:6px;"><select class="input" id="rq-tpl" style="flex:1;min-width:0;">${T.map(x => `<option value="${E(x.id)}" ${x.id === t.id ? 'selected' : ''}>${E(x.name)}</option>`).join('')}</select>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpl-edit" style="padding:6px 10px;font-size:12px;white-space:nowrap;">⚙ Templates</button>' : ''}</div></div>
+          <div class="rq-sh-row"><label>Message <span class="hint">· {{name}} becomes each person's name</span></label><textarea class="input rq-msg" id="rq-msg" rows="12">${E(msg)}</textarea></div>
+        </div>
+        <div class="stack-sm">
+          <div class="rq-sh-row"><label>Send to <span class="hint" id="rq-sel-n"></span></label>
+            <input class="input" id="rq-ppl-q" placeholder="🔍 Search name, username or number…" style="margin-bottom:6px;"/>
+            <div class="rq-ppl">${ppl.map(p => `<label class="rq-p ${p.phone ? '' : 'off'}" data-hay="${E(lc(p.name + ' ' + p.user + ' ' + p.phone))}" title="${p.phone ? '' : 'Add a mobile number in Team › user'}"><input type="checkbox" data-rq-p="${E(p.id)}" ${p.phone ? '' : 'disabled'} ${sel.has(p.id) ? 'checked' : ''}/><span class="rq-av">${E((p.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="rq-pn"><b>${E(p.name)}</b><small>@${E(p.user)} · ${p.phone ? '+' + E(p.phone) : 'no mobile number'}</small></span>${p.dep ? '<span class="rq-tagd">DEPT</span>' : ''}</label>`).join('') || '<div class="hint" style="padding:10px;">No users.</div>'}</div>
+            <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;">
+              ${segN ? `<button type="button" class="btn btn-ghost" data-action="rq-p-seg" style="padding:5px 10px;font-size:11.5px;">＋ ${E(q.department || q.segment)} (${segN})</button>` : ''}
+              <button type="button" class="btn btn-ghost" data-action="rq-p-all" style="padding:5px 10px;font-size:11.5px;">Select all with number</button>
+              <button type="button" class="btn btn-ghost" data-action="rq-p-none" style="padding:5px 10px;font-size:11.5px;">Clear</button>
+            </div>
+            <textarea class="input" id="rq-extra" rows="2" placeholder="Other numbers — one per line, e.g.  Ramesh 9876543210" style="margin-top:6px;font-size:12.5px;">${E(sh.extra)}</textarea>
+          </div>
+          <div class="rq-sh-row"><label>Send one by one <span class="hint">· WhatsApp opens for each person, tap Send there and come back</span></label><div id="rq-queue"></div></div>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" data-action="rq-copy" style="padding:6px 10px;font-size:12px;">📋 Copy message</button>
+        <span class="row" style="gap:6px;"><a class="btn" id="rq-any" target="_blank" rel="noopener" style="background:#25D366;color:#fff;padding:7px 12px;font-size:12px;text-decoration:none;">📤 Pick contact / group in WhatsApp</a><button type="button" class="btn btn-ghost" data-action="close-modal" style="padding:6px 12px;">Close</button></span>
+      </div>
+    </div>`);
+    const box = document.querySelector('#modal-root .modal-box'); if (box) box.style.maxWidth = '980px';
+    refreshQueue();
+  }
+  function recipients() {
+    const sh = state.rqShare; const sel = new Set(sh.sel);
+    return people(shareQuote()).filter(p => sel.has(p.id) && p.phone).concat(parseExtra(sh.extra));
+  }
+  function refreshQueue() {
+    const sh = state.rqShare; const box = document.getElementById('rq-queue'); if (!sh || !box) return;
+    const R = recipients(); const msg = sh.msg !== null ? sh.msg : (document.getElementById('rq-msg') || {}).value || '';
+    const ok = R.filter(r => r.phone); const sent = ok.filter(r => sh.sent[r.phone]).length;
+    const n = document.getElementById('rq-sel-n'); if (n) n.textContent = ok.length ? `· ${ok.length} selected` : '';
+    const any = document.getElementById('rq-any'); if (any) any.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(personal(msg, ''));
+    const next = R.findIndex(r => r.phone && !sh.sent[r.phone]);
+    box.innerHTML = R.length ? R.map((r, i) => r.phone
+      ? `<div class="rq-q ${sh.sent[r.phone] ? 'done' : ''} ${i === next ? 'next' : ''}"><span class="rq-pn"><b>${E(r.name || '+' + r.phone)}</b><small>+${E(r.phone)}</small></span><a target="_blank" rel="noopener" href="${E(waTo(r.phone, personal(msg, r.name)))}" data-rq-send="${E(r.phone)}" data-name="${E(r.name)}">${sh.sent[r.phone] ? '✓ Sent · again' : 'Send ▶'}</a></div>`
+      : `<div class="rq-q bad"><span class="rq-pn"><b>${E(r.raw)}</b><small>Not a valid mobile number</small></span></div>`).join('') +
+      (ok.length > 1 ? `<div class="hint" style="font-size:11.5px;">${sent} / ${ok.length} sent${sent === ok.length ? ' ✅ all done' : ''}</div>` : '')
+      : '<div class="hint" style="font-size:12px;padding:6px 0;">Tick people above or type numbers.</div>';
+  }
+
+  /* template editor */
+  const tplCard = (t, i) => `<div class="card" data-tpl-i="${i}" style="padding:10px;"><div class="row" style="gap:6px;"><input class="input" data-tf="name" value="${E(t.name)}" placeholder="Template name" maxlength="60" style="flex:1;min-width:0;"/><button type="button" class="btn btn-ghost" data-action="rq-tpl-del" data-idx="${i}" title="Remove template" style="padding:6px 9px;">✕</button></div><textarea class="input rq-msg" data-tf="body" rows="7" style="margin-top:6px;">${E(t.body)}</textarea><input type="hidden" data-tf="id" value="${E(t.id)}"/></div>`;
+  function renderTplEditor(list) {
+    state.rqTpls = list || JSON.parse(JSON.stringify(tpls()));
+    openModal('⚙ WhatsApp templates · Rate Quote', `<form id="rq-tpl-form" class="stack">
+      <div class="hint" style="font-size:11.5px;line-height:1.7;">Placeholders: ${PH.map(x => `<code>{{${x}}}</code>`).join(' ')}<br>A line whose placeholders are all empty is left out automatically.</div>
+      <div id="rq-tpl-list" class="stack-sm">${state.rqTpls.map(tplCard).join('')}</div>
+      <button type="button" class="btn btn-ghost" data-action="rq-tpl-add">＋ Add template</button>
+      <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-ghost" data-action="rq-tpl-reset" style="font-size:12px;">↺ Default templates</button><span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost" data-action="rq-tpl-back">Cancel</button><button type="submit" class="btn btn-primary">Save templates</button></span></div>
+    </form>`);
+    const box = document.querySelector('#modal-root .modal-box'); if (box) box.style.maxWidth = '760px';
+  }
+  const readTpls = () => [...document.querySelectorAll('#rq-tpl-list [data-tpl-i]')].map(c => ({ id: c.querySelector('[data-tf=id]').value, name: c.querySelector('[data-tf=name]').value.trim(), body: c.querySelector('[data-tf=body]').value }));
+  const backToShare = () => { if (shareQuote()) { state.rqShare.msg = null; renderShare(); } else closeModal(); };
+
+  document.addEventListener('input', e => {
+    const sh = state.rqShare; if (!sh) return;
+    const id = e.target.id;
+    if (id === 'rq-msg') { sh.msg = e.target.value; refreshQueue(); }
+    else if (id === 'rq-extra') { sh.extra = e.target.value; refreshQueue(); }
+    else if (id === 'rq-ppl-q') { const v = lc(e.target.value); document.querySelectorAll('.rq-ppl [data-hay]').forEach(x => { x.style.display = !v || x.dataset.hay.includes(v) ? '' : 'none'; }); }
+  }, true);
+  document.addEventListener('change', e => {
+    const sh = state.rqShare; if (!sh) return;
+    if (e.target.id === 'rq-tpl') { sh.tpl = e.target.value; sh.msg = null; const q = shareQuote(); const t = tpls().find(x => x.id === sh.tpl); const ta = document.getElementById('rq-msg'); if (ta && q && t) ta.value = fill(t.body, q, true); refreshQueue(); return; }
+    if (e.target.dataset && e.target.dataset.rqP) {
+      const id = e.target.dataset.rqP; sh.sel = sh.sel.filter(x => x !== id); if (e.target.checked) sh.sel.push(id); refreshQueue();
+    }
+  }, true);
+  document.addEventListener('click', e => {
+    if (!e.target.closest) return;
+    const a = e.target.closest('a[data-rq-send]');
+    if (a && state.rqShare) {
+      const sh = state.rqShare; const q = shareQuote(); const ph = a.dataset.rqSend; const name = a.dataset.name || '';
+      sh.sent[ph] = Date.now();
+      if (q) {
+        const t = tpls().find(x => x.id === sh.tpl);
+        q.shares = (q.shares || []).concat({ name, phone: ph, at: Date.now(), tpl: t ? t.name : '', by: me().fullName }).slice(-200);
+        q.updatedAt = Date.now();
+        addLog('WHATSAPP', `Rate Quote #${q.no} sent to ${name || '+' + ph}`); window.saveData();
+      }
+      setTimeout(refreshQueue, 60); return; // let the link open first
+    }
+    if (e.target.closest('#rq-any')) { const q = shareQuote(); if (q) addLog('WHATSAPP', `Rate Quote #${q.no} shared on WhatsApp`); return; }
+    const btn = e.target.closest('[data-action^="rq-"]'); if (!btn) return;
+    const act = btn.dataset.action; const sh = state.rqShare;
+    const ppl = () => people(shareQuote());
+    const setSel = ids => { sh.sel = ids; document.querySelectorAll('[data-rq-p]').forEach(c => { c.checked = ids.includes(c.dataset.rqP); }); refreshQueue(); };
+    switch (act) {
+      case 'rq-p-all': stopEv(e); if (sh) setSel(ppl().filter(p => p.phone).map(p => p.id)); return;
+      case 'rq-p-none': stopEv(e); if (sh) setSel([]); return;
+      case 'rq-p-seg': { stopEv(e); if (!sh) return; const q = shareQuote(); setSel([...new Set(sh.sel.concat(ppl().filter(p => p.phone && (q.department ? p.dep : p.seg)).map(p => p.id)))]); return; }
+      case 'rq-copy': {
+        stopEv(e); const ta = document.getElementById('rq-msg'); const txt = personal(ta ? ta.value : '', '');
+        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => showToast('📋 Message copied', 'success')).catch(() => { if (ta) { ta.select(); document.execCommand('copy'); showToast('📋 Message copied', 'success'); } });
+        return;
+      }
+      case 'rq-tpl-edit': stopEv(e); if (canTpl()) renderTplEditor(); return;
+      case 'rq-tpl-back': stopEv(e); backToShare(); return;
+      case 'rq-tpl-add': stopEv(e); renderTplEditor(readTpls().concat({ id: 't' + Date.now().toString(36), name: 'New template', body: 'Dear {{name}},\n\n*Rate Quote #{{id}}*\n{{purpose}}\nValid till {{valid}}\n\n— {{sales_name}}' })); setTimeout(() => { const l = document.querySelectorAll('#rq-tpl-list [data-tf=name]'); const x = l[l.length - 1]; if (x) { x.focus(); x.select(); } }, 30); return;
+      case 'rq-tpl-del': { stopEv(e); const L = readTpls(); if (L.length <= 1) { showToast('Keep at least one template.', 'error'); return; } L.splice(+btn.dataset.idx, 1); renderTplEditor(L); return; }
+      case 'rq-tpl-reset': stopEv(e); renderTplEditor(JSON.parse(JSON.stringify(DEFAULT_TPLS))); return;
+    }
+  }, true);
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'rq-tpl-form') return;
+    stopEv(e); if (!canTpl()) return;
+    const L = readTpls().filter(t => t.name && t.body.trim()).slice(0, 30);
+    if (!L.length) { showToast('Add at least one template with a name and message.', 'error'); return; }
+    const ids = new Set(); L.forEach(t => { if (!t.id || ids.has(t.id)) t.id = 't' + Math.random().toString(36).slice(2, 8); ids.add(t.id); });
+    S().quoteWaTemplates = L; addLog('SETTINGS', `Rate Quote WhatsApp templates: ${L.length}`); window.saveData();
+    showToast(`✓ ${L.length} template(s) saved`, 'success'); backToShare();
+  }, true);
+
+  window.taskooQuote = { waText, waLink, validity, salesName, salesFull, dmyTime, fill, tpls };
 })();
