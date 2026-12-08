@@ -99,7 +99,7 @@
   .mom-min details>summary{cursor:pointer;font-size:12px;color:var(--text-muted);list-style:none;padding:4px 0}
   .mom-min details>summary::-webkit-details-marker{display:none}
   .mom-tw{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
-  .mom-tbl{width:100%;min-width:880px;border-collapse:collapse;font-size:12px}
+  .mom-tbl{width:100%;min-width:920px;border-collapse:collapse;font-size:12px}
   .mom-tbl th{background:var(--bg-input);color:var(--text-muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:7px 6px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
   .mom-tbl td{border-bottom:1px solid var(--border);padding:3px 4px;vertical-align:top}
   .mom-tbl tr:last-child td{border-bottom:0}
@@ -113,20 +113,36 @@
   .mom-tbl .x:hover{color:var(--red,#ef4444)}
   .mom-addrow{width:100%;justify-content:center;border-style:dashed !important}
   .mom-dd{position:relative}
-  .mom-dd>summary{list-style:none;cursor:pointer;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:8px 30px 8px 10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mom-dd>summary{list-style:none;cursor:pointer;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:8px 30px 8px 10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px}
   .mom-dd>summary::-webkit-details-marker{display:none}
-  .mom-dd>summary::after{content:'▾';position:absolute;right:11px;top:8px;color:var(--text-muted)}
-  .mom-dd[open]>summary{border-color:var(--accent)}
-  .mom-dd .dd-panel{margin-top:4px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);max-height:240px;overflow:auto;padding:4px}
-  .mom-dd .dd-panel label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12.5px;cursor:pointer}
-  .mom-dd .dd-panel label:hover{background:var(--bg-input)}
-  .mom-dd .dd-panel input{margin:0;width:16px;height:16px}
+  .mom-dd>summary::after{content:'▾';position:absolute;right:11px;top:9px;color:var(--text-muted);transition:transform .15s}
+  .mom-dd[open]>summary::after{transform:rotate(180deg)}
+  .mom-dd>summary b{display:inline-flex;min-width:20px;height:20px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;align-items:center;justify-content:center;margin-right:6px;padding:0 5px}
+  .mom-dd .dd-ph{color:var(--text-muted)}
+  .mom-dd[open]>summary{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+  .mom-dd .dd-panel{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;border:1px solid var(--border);border-radius:12px;background:var(--bg-card,#1e293b);box-shadow:0 12px 32px rgba(0,0,0,.35);padding:6px;min-width:240px}
+  .mom-dd .dd-q{width:100%;box-sizing:border-box;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:inherit;padding:7px 9px;font-size:12.5px;margin-bottom:4px}
+  .mom-dd .dd-list{max-height:250px;overflow:auto}
+  .mom-dd .dd-list label{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:9px;font-size:12.5px;cursor:pointer}
+  .mom-dd .dd-list label:hover{background:var(--bg-input)}
+  .mom-dd .dd-list label.on{background:rgba(59,130,246,.14)}
+  .mom-dd .dd-list input{display:none}
+  .mom-dd .dd-av{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .mom-dd .dd-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mom-dd .dd-ck{width:18px;height:18px;border-radius:5px;border:2px solid var(--text-muted);display:flex;align-items:center;justify-content:center;font-size:11px;color:transparent;flex:none}
+  .mom-dd .dd-list label.on .dd-ck{background:var(--accent);border-color:var(--accent);color:#fff}
+  .mom-dd .dd-foot{display:flex;gap:5px;align-items:center;justify-content:flex-end;border-top:1px solid var(--border);margin-top:4px;padding-top:6px}
+  .mom-dd .dd-foot .dd-cnt{margin-right:auto}
+  .mom-dd .dd-foot .btn{padding:5px 11px;font-size:11.5px}
+  .mom-tbl tr.np td{opacity:.45}
+  .mom-tbl input[type=checkbox]{width:16px;height:16px;margin:8px auto 0;display:block;cursor:pointer}
   `;
   document.head.appendChild(css);
 
   /* ---------- print document ---------- */
+  const taskCodeOf = p => { const t = p.taskId && appData.tasks.find(x => x.TASK_ID === p.taskId); return t ? t.TASK_ : ''; };
   function docHtml(m) {
-    const pts = m.points || [];
+    const pts = (m.points || []).filter(p => p.print !== false);
     return `<div class="mom-doc">
       <h1>${E(company())}(MoM)</h1>
       <table class="mom-head">
@@ -147,7 +163,7 @@
           <td class="c-topic">${E(p.topic || '')}</td>
           <td class="c-disc">${E(p.discuss || '')}</td>
           <td class="c-person">${E(p.concern || '')}</td>
-          <td class="c-type">${E(p.type || '')}</td>
+          <td class="c-type">${E(p.type || '')}${taskCodeOf(p) ? `<br><b>${E(taskCodeOf(p))}</b>` : ''}</td>
           <td>${E(dmy(p.timeline))}</td></tr>`).join('') : '<tr><td colspan="7" style="text-align:center;color:#777">No points</td></tr>'}</tbody>
       </table>
       <div class="mom-foot"><span>Prepared by: ${E(m.createdBy || '')}</span><span>Printed: ${E(fmtIST(Date.now()))} IST · TASKOO</span></div>
@@ -176,11 +192,11 @@
     if (m.leadBy) L.push(`👤 Lead by: ${m.leadBy}`);
     if ((m.attendees || []).length) L.push(`👥 Attended: ${m.attendees.join(', ')}`);
     if (m.segment || m.department) L.push(`🏷 ${[m.segment, m.department].filter(Boolean).join(' · ')}`);
-    (m.points || []).forEach((p, i) => {
+    (m.points || []).filter(p => p.print !== false).forEach((p, i) => {
       if (i === 0) L.push('', '*Points*');
-      L.push(`${i + 1}. ${p.topic ? '[' + p.topic + '] ' : ''}${p.discuss || ''}${p.concern ? ' — 👤 ' + p.concern : ''}${p.timeline ? ' · ⏰ ' + dmy(p.timeline) : ''}${p.type ? ' · ' + p.type : ''}`);
+      L.push(`${i + 1}. ${p.topic ? '[' + p.topic + '] ' : ''}${p.discuss || ''}${p.concern ? ' — 👤 ' + p.concern : ''}${p.timeline ? ' · ⏰ ' + dmy(p.timeline) : ''}${p.type ? ' · ' + p.type : ''}${taskCodeOf(p) ? ' · ✅ ' + taskCodeOf(p) : ''}`);
     });
-    L.push('', `Status: ${m.status || '-'}${m.pr ? '  ·  PR: ' + dmyTime(m.pr) : ''}`);
+    L.push('', `Status: ${m.status || '-'}`);
     return L.join('\n');
   }
 
@@ -278,9 +294,8 @@
     const seg = d.segment, dep = d.department;
     return appData.users.filter(u => !u.disabled && u.role !== 'Developer').filter(u => {
       if (seg && window.taskooSegments) { const us = taskooSegments.userSegments(u); const ug = window.memberGroups ? memberGroups(u) : [u.group]; const sg = taskooSegments.groupsOf(seg); if (!us.includes(seg) && !ug.some(g => sg.includes(g))) return false; }
-      if (dep) { const ug = window.memberGroups ? memberGroups(u) : [u.group]; if (!ug.includes(dep)) return false; }
       return true;
-    }).map(u => u.fullName);
+    }).sort((a, b) => { const inD = u => !!dep && (window.memberGroups ? memberGroups(u) : [u.group]).includes(dep); return (inD(b) - inD(a)) || a.fullName.localeCompare(b.fullName); }).map(u => u.fullName);
   }
   function deptOptions(d) {
     const all = window.allGroups ? allGroups() : [];
@@ -290,9 +305,21 @@
   function ddHtml(kind, d, label) {
     const sel = d[kind] || []; const selL = new Set(sel.map(lc));
     const names = [...new Set(peopleFor(d).concat(sel))];
-    const sum = sel.length ? `${sel.length} · ${sel.join(', ')}` : 'Select…';
-    return `<div><label class="label">${label}</label><details class="mom-dd"><summary>${E(sum)}</summary><div class="dd-panel">${names.map(n => `<label><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${selL.has(lc(n)) ? 'checked' : ''}/>${E(n)}</label>`).join('') || '<div class="hint" style="padding:8px;">No user in this segment / department</div>'}</div></details>
+    const ph = d.segment ? `Select from ${d.segment}…` : 'Select people…';
+    const sum = sel.length ? `<b>${sel.length}</b> <span>${E(sel.join(', '))}</span>` : `<span class="dd-ph">${E(ph)}</span>`;
+    return `<div><label class="label">${label}</label><details class="mom-dd" data-dd="${kind}"><summary>${sum}</summary><div class="dd-panel">
+        <input class="dd-q" data-dd-q placeholder="🔍 Search name…" autocomplete="off"/>
+        <div class="dd-list">${names.map(n => `<label class="${selL.has(lc(n)) ? 'on' : ''}"><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${selL.has(lc(n)) ? 'checked' : ''}/><span class="dd-av">${E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="dd-nm">${E(n)}</span><span class="dd-ck">✓</span></label>`).join('') || `<div class="hint" style="padding:10px;">No user in ${E(d.segment || 'this list')}. Add users to the segment in Team › Segments.</div>`}</div>
+        <div class="dd-foot"><span class="hint dd-cnt">${sel.length} selected</span><button type="button" class="btn btn-ghost" data-action="mom-dd-clear">Clear</button><button type="button" class="btn btn-ghost" data-action="mom-dd-all">Select all</button><button type="button" class="btn btn-primary" data-action="mom-dd-done">Done</button></div>
+      </div></details>
       <input class="input" data-mf="${kind}Other" value="${E(d[kind + 'Other'] || '')}" placeholder="+ Other names (comma separated)" style="margin-top:4px;padding:5px 8px;font-size:11.5px;"/></div>`;
+  }
+  function ddRefresh(det) {
+    if (!det) return; const kind = det.dataset.dd; const v = state.momDraft ? (state.momDraft[kind] || []) : [];
+    const sm = det.querySelector('summary'); const segN = state.momDraft && state.momDraft.segment;
+    if (sm) sm.innerHTML = v.length ? `<b>${v.length}</b> <span>${E(v.join(', '))}</span>` : `<span class="dd-ph">${E(segN ? 'Select from ' + segN + '…' : 'Select people…')}</span>`;
+    det.querySelectorAll('.dd-list label').forEach(l => { const c = l.querySelector('input'); l.classList.toggle('on', !!(c && c.checked)); });
+    const cnt = det.querySelector('.dd-cnt'); if (cnt) cnt.textContent = v.length + ' selected';
   }
   function chipsHtml(kind, d) {
     const sel = new Set((d[kind] || []).map(lc));
@@ -301,13 +328,14 @@
   }
   function pointRow(p, i) {
     const t = p.taskId && appData.tasks.find(x => x.TASK_ID === p.taskId);
-    return `<tr data-mpt="${i}">
+    return `<tr data-mpt="${i}" class="${p.print === false ? 'np' : ''}">
       <td class="sr">${i + 1}</td>
+      <td style="width:34px;"><input type="checkbox" data-mp="${i}" data-mk="print" ${p.print !== false ? 'checked' : ''} title="Show this point in print / WhatsApp"/></td>
       <td style="width:190px;"><input type="datetime-local" step="1" data-mp="${i}" data-mk="at" value="${E(String(p.at || '').slice(0, 19))}"/></td>
       <td style="width:120px;"><input list="mom-topics" data-mp="${i}" data-mk="topic" value="${E(p.topic || '')}" placeholder="Topic"/></td>
-      <td><textarea rows="1" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea>${t ? `<span class="badge badge-blue" style="margin:2px 6px;">✅ ${E(t.TASK_)}</span>` : ''}</td>
+      <td><textarea rows="1" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea></td>
       <td style="width:120px;"><input list="mom-people" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who"/></td>
-      <td style="width:100px;"><select data-mp="${i}" data-mk="type">${[...new Set(TYPES_().concat(p.type ? [p.type] : []))].map(x => `<option ${p.type === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>${isTaskType(p.type) && !t ? `<button type="button" class="btn btn-primary" data-action="mom-pt-task" data-idx="${i}" style="padding:3px 7px;font-size:10.5px;margin-top:3px;width:100%;justify-content:center;">⚡ Create task</button>` : ''}</td>
+      <td style="width:100px;"><select data-mp="${i}" data-mk="type">${[...new Set(TYPES_().concat(p.type ? [p.type] : []))].map(x => `<option ${p.type === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>${t ? `<span class="badge badge-blue" style="margin-top:3px;display:block;text-align:center;" title="${E(t.TASK || '')}">✅ ${E(t.TASK_)}</span>` : ''}${isTaskType(p.type) && !t ? `<button type="button" class="btn btn-primary" data-action="mom-pt-task" data-idx="${i}" style="padding:3px 7px;font-size:10.5px;margin-top:3px;width:100%;justify-content:center;">⚡ Create task</button>` : ''}</td>
       <td style="width:128px;"><input type="date" data-mp="${i}" data-mk="timeline" value="${E(p.timeline || '')}"/></td>
       <td style="width:30px;"><button type="button" class="x" data-action="mom-del-point" data-idx="${i}" title="Remove point ${i + 1}">✕</button></td>
     </tr>`;
@@ -348,10 +376,10 @@
       </div>
       <div class="card stack-sm">
         <div class="row-between"><b style="font-size:13px;">💬 Points (${pts.length})</b><span class="hint">Enter = next point</span></div>
-        ${pts.length ? `<div class="mom-tw"><table class="mom-tbl"><thead><tr><th>#</th><th>Time</th><th>Topic</th><th style="min-width:260px;">Discuss</th><th>Concern</th><th>Type</th><th>Time line</th><th></th></tr></thead><tbody>${pts.map(pointRow).join('')}</tbody></table></div>` : ''}
+        ${pts.length ? `<div class="mom-tw"><table class="mom-tbl"><thead><tr><th>#</th><th title="Print">🖨</th><th>Date &amp; time</th><th>Topic</th><th style="min-width:260px;">Discuss</th><th>Concern</th><th>Type</th><th>Time line</th><th></th></tr></thead><tbody>${pts.map(pointRow).join('')}</tbody></table></div>` : ''}
         <button type="button" class="btn btn-ghost mom-addrow" data-action="mom-add-point">＋ Add point ${pts.length + 1}</button>
       </div>
-      <datalist id="mom-people">${activeUsers().map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
+      <datalist id="mom-people">${(peopleFor(d).length ? peopleFor(d) : activeUsers()).map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="mom-topics">${topics.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="mom-depts">${depts.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
     </form>`;
@@ -428,7 +456,7 @@
   function syncDraftFromDom() {
     const d = state.momDraft; const f = document.getElementById('mom-form'); if (!d || !f) return;
     f.querySelectorAll('[data-mf]').forEach(el => { d[el.dataset.mf] = el.value; });
-    f.querySelectorAll('[data-mp]').forEach(el => { const p = d.points[+el.dataset.mp]; if (!p) return; if (el.dataset.mk === 'atTime') p.at = (d.date || nowParts().ymd) + 'T' + (el.value.length === 5 ? el.value + ':00' : (el.value || '00:00:00')); else p[el.dataset.mk] = el.value; });
+    f.querySelectorAll('[data-mp]').forEach(el => { const p = d.points[+el.dataset.mp]; if (!p) return; if (el.type === 'checkbox') { p[el.dataset.mk] = el.checked; return; } if (el.dataset.mk === 'atTime') p.at = (d.date || nowParts().ymd) + 'T' + (el.value.length === 5 ? el.value + ':00' : (el.value || '00:00:00')); else p[el.dataset.mk] = el.value; });
     ['regarding', 'attendees'].forEach(k => { d[k] = [...f.querySelectorAll(`[data-mchip="${k}"]:checked`)].map(x => x.value); });
   }
   function onEdit(e) {
@@ -439,10 +467,21 @@
       if (e.target.dataset.mf === 'segment' && d.department && !deptOptions(d).includes(d.department)) d.department = '';
       render(); return;
     }
-    if (e.type === 'change' && e.target.dataset.mchip) { const det = e.target.closest('details'); const sm = det && det.querySelector('summary'); const k = e.target.dataset.mchip; if (sm) { const v = state.momDraft[k] || []; sm.textContent = v.length ? v.length + ' · ' + v.join(', ') : 'Select…'; } }
+    if (e.type === 'change' && e.target.dataset.mchip) ddRefresh(e.target.closest('details'));
+    if (e.type === 'change' && e.target.dataset.mk === 'print') { const tr = e.target.closest('tr'); if (tr) tr.classList.toggle('np', !e.target.checked); }
     if (e.target.dataset.mf === 'start' || e.target.dataset.mf === 'close') { const o = document.getElementById('mom-dur'); if (o) { const v = duration(state.momDraft.start, state.momDraft.close); o.textContent = v ? '⏱ ' + v : ''; } }
   }
   document.addEventListener('input', onEdit, true);
+  document.addEventListener('input', e => {
+    if (!e.target.matches || !e.target.matches('[data-dd-q]')) return;
+    const q = lc(e.target.value);
+    e.target.closest('.dd-panel').querySelectorAll('.dd-list label').forEach(l => { l.style.display = !q || lc(l.textContent).includes(q) ? '' : 'none'; });
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-dd-q]')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('click', e => {
+    document.querySelectorAll('details.mom-dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.mom-dd') && d.open) { document.querySelectorAll('details.mom-dd[open]').forEach(o => { if (o !== d) o.open = false; }); const q = d.querySelector('[data-dd-q]'); if (q) setTimeout(() => q.focus(), 30); } }, true);
   // v9.3.1: Enter in a point field (not Shift+Enter in Discuss) adds the next point instead of saving the form
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !state.momDraft || !e.target.closest) return;
@@ -498,6 +537,12 @@
         if (idx >= 0) { createTasks(saved, [idx]); state.momDraft = toDraft(saved); render(); }
         return;
       }
+      case 'mom-dd-all': case 'mom-dd-clear': {
+        const det = btn.closest('details'); if (!det) return;
+        det.querySelectorAll('.dd-list label').forEach(l => { if (l.style.display === 'none') return; const c = l.querySelector('input'); if (c) c.checked = act === 'mom-dd-all'; });
+        syncDraftFromDom(); ddRefresh(det); return;
+      }
+      case 'mom-dd-done': { const det = btn.closest('details'); if (det) det.open = false; return; }
       case 'mom-del-point': syncDraftFromDom(); state.momDraft.points.splice(+btn.dataset.idx, 1); render(); return;
       case 'mom-print': if (m) printMom(m); return;
       case 'mom-download': if (m) { downloadFile(`${m.code}-${m.date || istYmd(Date.now())}.html`, fullDocHtml(m), 'text/html'); if (window.queueTextUpload && hasPerm('PRINT')) window.queueTextUpload('Print Slips & Reports', `${m.code}-${m.date || ''}.html`, fullDocHtml(m), 'text/html'); } return;
