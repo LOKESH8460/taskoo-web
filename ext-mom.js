@@ -315,7 +315,7 @@
         <div class="grid-2" style="gap:6px;">
           ${ed ? `<button type="button" class="btn btn-primary" data-action="mom-edit" data-id="${E(m.id)}">✏ Edit</button>` : ''}
           <button type="button" class="btn btn-ghost" data-action="mom-print" data-id="${E(m.id)}">🖨 Print</button>
-          <a class="btn btn-wa" href="${E(wa)}" target="_blank" rel="noopener" data-mom-wa="${E(m.id)}" style="text-decoration:none;justify-content:center;">💬 WhatsApp</a>
+          <a class="btn btn-wa" href="${E(wa)}" target="_blank" rel="noopener" data-mom-wa="${E(m.id)}" style="text-decoration:none;justify-content:center;grid-column:1/-1;background:#25D366;color:#fff;">📤 Pick contact / group in WhatsApp</a>
           <button type="button" class="btn btn-ghost" data-action="mom-download" data-id="${E(m.id)}">⬇ Download</button>
           ${ed && open ? `<button type="button" class="btn btn-ghost" data-action="mom-tasks-all" data-id="${E(m.id)}" style="grid-column:1/-1;">✅ Create tasks for ${open} TASK point(s)</button>` : ''}
           ${canDelete(m) ? `<button type="button" class="btn btn-danger" data-action="mom-delete" data-id="${E(m.id)}" style="grid-column:1/-1;">🗑 Delete MoM</button>` : ''}

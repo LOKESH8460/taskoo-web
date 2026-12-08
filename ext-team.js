@@ -457,7 +457,7 @@
         <div class="tm-mid"><div class="tm-name" style="font-size:12.5px;">${E(r.name)} <span class="hint">· ${E(r.why)}</span></div><div class="hint">${r.num ? '+' + E(r.num) : 'No mobile number saved'}</div></div>
         <a class="btn-wa2" href="${E(waUrl(r.num, text))}" target="_blank" rel="noopener" data-wa-num="${E(r.num)}" data-wa-log="${E(r.name)}">${r.num ? 'Send ↗' : 'Pick chat ↗'}</a></div>`).join('')}
         <div class="wa-to"><input id="wa-other" class="input" type="tel" placeholder="Other mobile no. (10 digits)" style="flex:1;"/><a class="btn-wa2" href="${E(waUrl('', text))}" target="_blank" rel="noopener" data-wa-num="" data-wa-other data-wa-log="other number">Send ↗</a></div>
-        <div class="wa-to"><div class="tm-mid hint">Send to a WhatsApp group or any chat (choose inside WhatsApp)</div><a class="btn-wa2" style="background:var(--bg-input);color:var(--text);border:1px solid var(--border);" href="${E(waUrl('', text))}" target="_blank" rel="noopener" data-wa-num="" data-wa-log="WhatsApp chat">Choose ↗</a></div>
+        <div class="wa-to"><a class="btn-wa2" style="flex:1;justify-content:center;text-align:center;padding:10px 12px;font-size:13px;" href="${E(waUrl('', text))}" target="_blank" rel="noopener" data-wa-num="" data-wa-log="WhatsApp contact / group">📤 Pick contact / group in WhatsApp</a></div>
       </div>
       <div class="row" style="gap:6px;justify-content:space-between;flex-wrap:wrap;">
         <button type="button" class="btn btn-ghost" data-action="wa-copy" style="font-size:11.5px;">📋 Copy message</button>
@@ -554,7 +554,7 @@
       <div class="row-between"><div class="label" style="margin:0;">📎 Files (${sel.length}/${all.length} ticked)</div><button type="button" class="btn btn-ghost" data-action="wa-files-all" style="padding:3px 9px;font-size:10.5px;">${sel.length === all.length ? 'None' : 'All'}</button></div>
       ${all.map(a => `<label class="wa-file"><input type="checkbox" data-wa-file="${E(a.id)}" ${sel.includes(a.id) ? 'checked' : ''}/><span class="wa-fi">${fileIcon(a)}</span><span class="tm-mid"><span class="tm-name" style="font-size:12px;display:block;">${E(nameOf(a))}</span><span class="hint">${a.pendingUpload ? 'Waiting for Drive upload' : !linkOf(a) ? 'Link only' : canSendFile(a) ? 'Link + file' : 'Link only'}</span></span></label>`).join('')}
       ${steps.length > 1 && recWithNum.length ? `<div class="row" style="gap:5px;flex-wrap:wrap;margin-top:4px;align-items:center;"><span class="hint" style="font-size:11px;">To:</span>
-        <button type="button" class="btn ${!flow.toNum ? 'btn-primary' : 'btn-ghost'}" data-action="wa-pick-to" data-val="" style="padding:3px 8px;font-size:10.5px;">Pick in WhatsApp</button>
+        <button type="button" class="btn ${!flow.toNum ? 'btn-primary' : 'btn-ghost'}" data-action="wa-pick-to" data-val="" data-nodept style="padding:3px 8px;font-size:10.5px;">📤 Pick contact / group</button>
         ${recWithNum.map(r => `<button type="button" class="btn ${flow.toNum === r.num ? 'btn-primary' : 'btn-ghost'}" data-action="wa-pick-to" data-val="${E(r.num)}" style="padding:3px 8px;font-size:10.5px;">${E(r.name)}</button>`).join('')}
       </div>` : ''}
       ${steps.length > 1 ? `<div style="margin-top:6px;">

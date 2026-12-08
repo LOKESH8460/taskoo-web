@@ -80,6 +80,7 @@
   const MAP = { Groups: 'Departments', groups: 'departments', Group: 'Department', group: 'department' };
   const swap = s => s.replace(WORD, (m, pre, main, w) => (main ? m : pre + MAP[w]));
   function relabelEl(el) {
+    if (el.closest && el.closest('[data-nodept]')) return; // e.g. WhatsApp "contact / group"
     for (const n of el.childNodes) {
       if (n.nodeType === 3 && /roup/.test(n.nodeValue)) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
     }
@@ -89,6 +90,7 @@
     if (root.matches && root.matches(SEL)) relabelEl(root);
     root.querySelectorAll(SEL).forEach(relabelEl);
     root.querySelectorAll('[placeholder*="roup"],[title*="roup"]').forEach(el => {
+      if (el.closest('[data-nodept]')) return;
       ['placeholder', 'title'].forEach(a => { const v = el.getAttribute(a); if (v && /roup/.test(v)) el.setAttribute(a, swap(v)); });
     });
   }

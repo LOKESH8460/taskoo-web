@@ -177,7 +177,8 @@
   .rq-wa{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .rq-wa select{flex:1 1 110px;min-width:0}
   .rq-wa .rq-wabtn{white-space:nowrap;background:#25D366;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-  .rq-wa .rq-wabtn:hover{filter:brightness(1.05)}
+  .rq-wa .rq-wabtn:hover,.rq-wa .rq-pickbtn:hover{filter:brightness(1.05)}
+  .rq-wa .rq-pickbtn{white-space:nowrap;background:#25D366;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
   .rq-noemo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);cursor:pointer;white-space:nowrap;user-select:none}
   .rq-noemo input{width:16px;height:16px;margin:0}
   .rq-dd{position:relative}
@@ -319,7 +320,7 @@
         <div class="rq-f"><label>Purpose</label><input class="input" list="rq-purposes" data-rq="purpose" value="${E(d.purpose || '')}" ${dis}/></div>
         <div class="rq-f"><label>Tag</label><input class="input" list="rq-tags" data-rq="tag" value="${E(d.tag || '')}" ${dis}/></div>
         <div class="rq-f"><label>Created by</label><input class="input" value="${E(creator ? creator.username + (creator.fullName ? ' — ' + creator.fullName : '') : (d.createdBy || ''))}" readonly tabindex="-1"/></div>
-        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
+        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button><button type="button" class="rq-pickbtn" data-action="rq-pick" data-nodept title="Choose any contact or group inside WhatsApp">📤 Pick contact / group in WhatsApp</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
         ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -480,6 +481,17 @@
           return;
         }
         openShare(x, { tpl: tplId, sel: R.map(u => u.id) });
+        return;
+      }
+      case 'rq-pick': { // v9.5.5: open WhatsApp without a number — choose any contact / group there
+        const d = state.quoteDraft; if (!d) return;
+        const orig = d.id && appData.quotes.find(x => x.id === d.id);
+        const x = orig && !canEdit(orig) ? orig : save(true);
+        if (!x) return;
+        const t = tpls().find(z => z.id === (state.rqFormTpl || tpls()[0].id)) || tpls()[0];
+        logShare(x, 'WhatsApp contact / group', '', t.name);
+        addLog('WHATSAPP', `Rate Quote #${x.no} shared on WhatsApp`);
+        openExternal(waTo('', personal(fill(t.body, x, true), '')));
         return;
       }
       case 'rq-share-card': if (q && canSee(q)) openShare(q); return;
