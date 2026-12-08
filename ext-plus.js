@@ -671,7 +671,8 @@ ${E(up.notes)}</div>` : ''}
       [['DUE_1D', due - 86400000, s.remind1Day, 'Due tomorrow'], ['DUE_1H', due - 3600000, s.remind1Hour, 'Due in 1 hour'], ['DUE_NOW', due, true, 'Task due now']].forEach(([kind, at, on, label]) => {
         if (!on || at <= now) return;
         const alertId = 'AD-' + dev.id.slice(4, 10) + '-' + t.TASK_ID + '-' + kind + '-' + due.toString(36);
-        items.push({ alertId, id: hashInt(alertId), at, kind, alarm: true, taskId: t.TASK_ID, title: `${label} · ${t.TASK_}`, body: window.taskNotifText(t, '') });
+        const lk = ALARM_LOOK[kind] || ALARM_LOOK.OTHER;
+        items.push({ alertId, id: hashInt(alertId), at: dndEnd(at, u), kind, alarm: true, taskId: t.TASK_ID, title: `${lk[0]} ${label} · ${t.TASK_}`, body: window.filterNotifText ? window.filterNotifText(window.taskNotifText(t, ''), prefsOf(u).notifFields) : window.taskNotifText(t, '') });
       });
     });
     items.sort((a, b) => a.at - b.at);
@@ -833,19 +834,45 @@ ${E(up.notes)}</div>` : ''}
     });
     return true;
   }
+  /* v9.4.0: Do Not Disturb (per user) + alarm look per kind (like notifications) */
+  function istMin(ms) { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms || Date.now())); const g = t => +(p.find(x => x.type === t) || { value: 0 }).value; return (g('hour') % 24) * 60 + g('minute'); }
+  function dndRange(u) { const p = prefsOf(u || me()); if (!p.dndOn) return null; const hm = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; }; const a = hm(p.dndFrom || '23:00'), b = hm(p.dndTo || '08:00'); return a === null || b === null || a === b ? null : [a, b]; }
+  function inDnd(ms, u) { const r = dndRange(u); if (!r) return false; const m = istMin(ms); return r[0] < r[1] ? (m >= r[0] && m < r[1]) : (m >= r[0] || m < r[1]); }
+  /** first moment after `ms` that is outside DND (to move a scheduled alarm out of silent hours) */
+  function dndEnd(ms, u) { let t = ms; for (let i = 0; i < 24 * 60 && inDnd(t, u); i++) t += 60000; return t; }
+  window.taskooInDnd = (ms, u) => !!(loggedIn() && inDnd(ms || Date.now(), u));
+  const ALARM_LOOK = {
+    DUE_NOW: ['⏰', 'Task due now', '#F59E0B'], DUE_1H: ['⏳', 'Due in 1 hour', '#F59E0B'], DUE_1D: ['📅', 'Due tomorrow', '#3B82F6'],
+    ASSIGNED: ['🆕', 'New task assigned', '#10B981'], REMINDER: ['🔔', 'Reminder', '#8B5CF6'], ESCALATION: ['⚠', 'Escalation', '#EF4444'],
+    MENTION: ['💬', 'Mention', '#06B6D4'], DEVICE: ['📱', 'Device', '#64748B'], TEST: ['🧪', 'Test alarm', '#64748B'], OTHER: ['🔔', 'TASKOO Alert', '#F59E0B']
+  };
+  function alarmKind(entry) {
+    const t = String(entry.title || '');
+    if (/overdue/i.test(t)) return 'ESCALATION';
+    if (/update/i.test(t) && !entry.taskId) return 'OTHER';
+    return kindFromTitle(t);
+  }
+  /** body lines filtered to the fields this user picked for notifications */
+  function alarmBody(entry) { const p = prefsOf(me()); return window.filterNotifText ? window.filterNotifText(entry.body || '', p.notifFields) : (entry.body || ''); }
+  window.taskooAlarmLook = e => { const k = alarmKind(e); return { kind: k, look: ALARM_LOOK[k] || ALARM_LOOK.OTHER }; };
   const _ringing = {}; // key (taskId || notifId) -> { notifId, alertId, title, body, taskId, lastAt }
   function fireRingOnce(entry) {
     entry.lastAt = Date.now();
+    if (inDnd(Date.now())) { entry.dndHeld = true; return; } // silent hours: rings when they end (re-ring loop)
+    entry.dndHeld = false;
+    const lk = ALARM_LOOK[alarmKind(entry)] || ALARM_LOOK.OTHER;
+    const tObj = entry.taskId ? appData.tasks.find(x => x.TASK_ID === entry.taskId) : null;
+    const niceTitle = lk[0] + ' ' + lk[1] + (tObj && tObj.TASK_ ? ' · ' + tObj.TASK_ : '');
     const payload = JSON.stringify({
       alertId: entry.alertId, id: entry.notifId,
-      title: entry.title || 'TASKOO Task Alert', body: entry.body || '',
+      title: niceTitle, body: alarmBody(entry),
       taskId: entry.taskId || '', alarm: true, at: Date.now() + 200
     });
     if (NATIVE && window.AndroidBridge && AndroidBridge.testAlarm) {
       bridge('testAlarm', payload);
     } else if (!NATIVE) {
-      flashTabTitle(entry.title || 'TASKOO Alarm');
-      browserAlert(entry.title, entry.body, true);
+      flashTabTitle(niceTitle);
+      browserAlert(niceTitle, alarmBody(entry), true);
     }
   }
   let _alarmTimerInt = null, _activeAlarmKey = null;
@@ -863,6 +890,7 @@ ${E(up.notes)}</div>` : ''}
     _activeAlarmKey = entry.key;
     try { if (window.electronAPI && window.electronAPI.wakeForAlarm) window.electronAPI.wakeForAlarm({ title: entry.title || 'TASKOO Alarm', body: entry.body || '', taskId: entry.taskId || '' }); } catch (e) {}
     const t = entry.taskId ? appData.tasks.find(x => x.TASK_ID === entry.taskId) : null;
+    const KIND = alarmKind(entry), LK = ALARM_LOOK[KIND] || ALARM_LOOK.OTHER;
     const snoozeMin = Number(S().snoozeMin || (me() && prefsOf(me()).snoozeMin) || 10);
     const silenceMin = Number(S().silenceMin || 5);
     const startedAt = entry.startedAt || (entry.startedAt = Date.now());
@@ -871,10 +899,10 @@ ${E(up.notes)}</div>` : ''}
     ov.id = 'taskoo-alarm-overlay';
     ov.innerHTML = `<div class="tk-alarm-card">
       <div class="tk-alarm-head">
-        <div class="tk-ring-bell">🔔</div>
+        <div class="tk-ring-bell">${LK[0]}</div>
         <div style="min-width:0;flex:1;">
-          <div style="font-size:17px;font-weight:800;line-height:1.2;">TASKOO Alarm</div>
-          <div style="font-size:12px;color:#F59E0B;font-weight:700;margin-top:2px;">● Ringing until opened</div>
+          <div style="font-size:17px;font-weight:800;line-height:1.2;">${E(LK[1])}</div>
+          <div style="font-size:12px;color:${LK[2]};font-weight:700;margin-top:2px;">● ${KIND === 'ASSIGNED' ? 'New task for you' : KIND === 'REMINDER' ? 'Reminder · ringing until opened' : KIND === 'ESCALATION' ? 'Needs attention now' : 'Ringing until opened'}</div>
         </div>
         <div class="tk-alarm-timer" id="tk-alarm-clock">${fmtDur(Date.now() - startedAt)}</div>
       </div>
@@ -882,7 +910,7 @@ ${E(up.notes)}</div>` : ''}
         ${t && t.TASK_ ? `<span class="badge badge-blue" style="font-size:13.5px;font-weight:800;padding:5px 10px;">🆔 ${E(t.TASK_)}</span>` : ''}
         <span style="font-size:15px;font-weight:700;line-height:1.3;">${E(t ? (t.TASK || entry.title) : entry.title)}</span>
       </div>
-      ${entry.body ? `<div class="card" style="padding:9px 11px;font-size:12.5px;background:var(--bg-input);margin-bottom:8px;white-space:pre-line;">${E(entry.body)}</div>` : ''}
+      ${alarmBody(entry) ? `<div class="card" style="padding:9px 11px;font-size:12.5px;background:var(--bg-input);margin-bottom:8px;white-space:pre-line;border-left:3px solid ${LK[2]};">${E(alarmBody(entry))}</div>` : ''}
       ${t ? `<div class="hint" style="font-size:11.5px;">👤 ${E(t.ASSIGN_TO || '-')} · 🏷 ${E(t.GROUP || '-')}${t.TIMELINE ? ' · 📅 Due ' + E(t.TIMELINE) : ''}</div>` : ''}
       <div class="tk-alarm-acts">
         <button type="button" class="tk-alarm-open" data-action="tk-alarm-open" data-id="${E(entry.taskId || entry.key)}">✅ Open Task &amp; Stop Ring</button>
@@ -912,7 +940,7 @@ ${E(up.notes)}</div>` : ''}
     if (Date.now() - createdMs > lateMs) monLog('MISSED', tObj ? tObj.TASK_ : '', entry.title);
     monLog('FIRED', tObj ? tObj.TASK_ : '', entry.title);
     fireRingOnce(entry);
-    if (loggedIn() && !document.hidden) showFullScreenAlarmCard(entry);
+    if (loggedIn() && !document.hidden && !inDnd(Date.now())) showFullScreenAlarmCard(entry);
   }
   function stopTaskRinging(taskIdOrNotifId) {
     if (!taskIdOrNotifId) return;
@@ -944,6 +972,8 @@ ${E(up.notes)}</div>` : ''}
       if (!entry) return;
       if (state.screen === 'details' && entry.taskId && state.selectedTaskId === entry.taskId) { stopTaskRinging(entry.taskId); return; }
       if (entry.snoozedUntil && now < entry.snoozedUntil) return;
+      if (inDnd(now)) { entry.dndHeld = true; return; }
+      if (entry.dndHeld) { entry.dndHeld = false; monLog('DND END', '', entry.title); fireRingOnce(entry); if (!document.hidden) showFullScreenAlarmCard(entry); return; }
       if (entry.snoozedUntil && now >= entry.snoozedUntil) { entry.snoozedUntil = 0; monLog('AUTO RECALL', '', entry.title); fireRingOnce(entry); if (!document.hidden) showFullScreenAlarmCard(entry); return; }
       const recallMs = Math.max(43000, Number(S().recallMin || 2) * 60000);
       if (now - entry.lastAt >= 43000) { if (now - entry.lastAt >= recallMs) monLog('AUTO RECALL', '', entry.title); fireRingOnce(entry); if (!document.hidden && !document.getElementById('taskoo-alarm-overlay')) showFullScreenAlarmCard(entry); }
@@ -1660,7 +1690,7 @@ ${E(up.notes)}</div>` : ''}
     const i = MASTER.findIndex(t => t.id === afterId);
     MASTER.splice(i >= 0 ? i + 1 : MASTER.length, 0, item);
   };
-  window.ambikaPlus = { prefsOf: u => prefsOf(u), setPrefs: o => setPrefs(o), themes: THEMES, menuRoles: MENU_ROLES, pages: () => MASTER.slice() };
+  window.ambikaPlus = { inDnd: (ms, u) => inDnd(ms, u), prefsOf: u => prefsOf(u), setPrefs: o => setPrefs(o), themes: THEMES, menuRoles: MENU_ROLES, pages: () => MASTER.slice() };
   window.canSeePage = canSee;
   function menuItems(where) {
     const u = me(); if (!u) return [];

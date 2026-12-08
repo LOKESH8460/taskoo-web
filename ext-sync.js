@@ -295,13 +295,18 @@
       if (!r || !Array.isArray(r.rows)) return;
       if (firstPull && !r.rows.length) return; // empty tab: local data will be pushed next
       const sent = sentHashes[tbl.name] || {};
-      const localList = tbl.list;
+      // v9.4.0: use the LIVE list — a delete made while the request was in flight replaces the array
+      const live = tbl.collection && tbl.collection !== 'settings' && tbl.collection !== 'formRecords' && Array.isArray(appData[tbl.collection]) ? appData[tbl.collection] : null;
+      const localList = live || tbl.list;
+      const goneIds = [];
       const localById = new Map(localList.map(o => [String(o[tbl.idKey]), o]));
       const out = []; const seen = new Set();
       r.rows.forEach(row => {
         const id = String(row._id);
         seen.add(id);
         const lo = localById.get(id);
+        // v9.4.0: deleted locally while the request was in flight -> stay deleted (the next sync sends the delete)
+        if (!lo && sent[id] !== undefined && !firstPull) { goneIds.push(id); return; }
         // changed locally while the request was in flight -> keep local
         if (lo && sent[id] !== undefined && quickHash(stripPreviewJson(lo)) !== sent[id]) { out.push(lo); return; }
         let obj;
@@ -362,6 +367,7 @@
       }
       const hs = {};
       out.forEach(o => { hs[String(o[tbl.idKey])] = quickHash(stripPreviewJson(o)); });
+      goneIds.forEach(id => { hs[id] = 'deleted'; }); // keeps the id known, so the next sync sends its delete
       local.hashes[tbl.name] = hs;
     });
     // if current user was removed or disabled remotely, sign out cleanly instead of switching accounts
