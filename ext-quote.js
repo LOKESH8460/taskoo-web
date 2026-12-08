@@ -37,14 +37,17 @@
   const users = () => appData.users.filter(u => !u.disabled && u.username).sort((a, b) => lc(a.username).localeCompare(lc(b.username)));
   const userById = id => appData.users.find(u => u.id === id);
   /** live username (survives a username rename because the user id is stored too) */
-  const salesName = q => { const u = q.salesUserId && userById(q.salesUserId); return (u && u.username) || q.salesPerson || ''; };
-  const salesFull = q => { const u = q.salesUserId && userById(q.salesUserId); return (u && u.fullName) || ''; };
+  /** v9.5.2: several sales persons (the people the quote is sent to); old quotes kept one salesUserId */
+  const salesIds = q => (Array.isArray(q.salesUserIds) ? q.salesUserIds : (q.salesUserId ? [q.salesUserId] : [])).filter(Boolean);
+  const salesName = q => { const ids = salesIds(q); return ids.length ? ids.map(id => { const u = userById(id); return u ? u.username : ''; }).filter(Boolean).join(', ') || q.salesPerson || '' : (q.salesPerson || ''); };
+  const salesFull = q => salesIds(q).map(id => { const u = userById(id); return u ? u.fullName : ''; }).filter(Boolean).join(', ');
+  const creatorName = q => { const u = q.createdById && userById(q.createdById); return (u && u.username) || q.createdBy || ''; };
   function nextNo() {
     let n = Number(S().lastQuoteSeq || 0);
     appData.quotes.forEach(q => { n = Math.max(n, Number(q.no) || 0); });
     return n + 1;
   }
-  const mine = (q, u) => { u = u || me(); return !!u && (q.salesUserId === u.id || lc(q.createdBy) === lc(u.fullName)); };
+  const mine = (q, u) => { u = u || me(); return !!u && (salesIds(q).includes(u.id) || q.createdById === u.id || lc(q.createdBy) === lc(u.fullName)); };
   const canSee = q => isFull() || me().role === 'HOD' || mine(q);
   const canEdit = q => isFull() || mine(q);
   const today = () => istYmd(Date.now());
@@ -96,19 +99,41 @@
     return list.slice().sort((a, b) => (sc(b) - sc(a)) || lc(a.username || a.fullName).localeCompare(lc(b.username || b.fullName)));
   }
 
+  /** sales persons to pick: users of the chosen department (else of the segment, else everyone) */
+  function eligible(d) {
+    const list = appData.users.filter(u => !u.disabled && u.role !== 'Developer' && u.username);
+    const f = d.department ? list.filter(u => inDept(u, d.department)) : d.segment ? list.filter(u => inSeg(u, d.segment)) : list;
+    return f.sort((a, b) => lc(a.username).localeCompare(lc(b.username)));
+  }
+  function salesDd(d, dis) {
+    const el = eligible(d); const sel = salesIds(d); const selSet = new Set(sel);
+    const extra = sel.filter(id => !el.some(u => u.id === id)).map(userById).filter(Boolean);
+    const all = el.concat(extra);
+    const names = sel.map(id => { const u = userById(id); return u ? u.username : ''; }).filter(Boolean);
+    const scope = d.department || d.segment;
+    const ph = scope ? `Select from ${scope}…` : 'Select username…';
+    const sum = names.length ? `<b>${names.length}</b> <span>${E(names.join(', '))}</span>` : `<span class="dd-ph">${E(ph)}</span>`;
+    if (dis) return `<div class="input" style="display:flex;align-items:center;opacity:.75;">${names.length ? E(names.join(', ')) : '-'}</div>`;
+    return `<details class="rq-dd" id="rq-sales-dd"><summary>${sum}</summary><div class="dd-panel">
+      <input class="dd-q" data-rq-ddq placeholder="🔍 Search username…" autocomplete="off"/>
+      <div class="dd-list">${all.map(u => `<label class="${selSet.has(u.id) ? 'on' : ''}" data-hay="${E(lc(u.username + ' ' + u.fullName))}"><input type="checkbox" data-rq-sp="${E(u.id)}" ${selSet.has(u.id) ? 'checked' : ''}/><span class="dd-av">${E(String(u.fullName || u.username).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="dd-nm"><b>${E(u.username)}</b><small>${E(u.fullName || '')}${normPhone(u.mobile) ? ' · 📱' : ''}</small></span><span class="dd-ck">✓</span></label>`).join('') || `<div class="hint" style="padding:10px;">No user in ${E(scope || 'the list')}. Add users to this department in Team.</div>`}</div>
+      <div class="dd-foot"><span class="hint dd-cnt">${sel.length} selected</span><button type="button" class="btn btn-ghost" data-action="rq-sp-clear">Clear</button><button type="button" class="btn btn-ghost" data-action="rq-sp-all">Select all</button><button type="button" class="btn btn-primary" data-action="rq-sp-done">Done</button></div>
+    </div></details>`;
+  }
+
   /* ---------- WhatsApp templates ---------- */
-  const PH = ['name', 'id', 'date', 'sales', 'sales_name', 'segment', 'department', 'purpose', 'notes', 'tag', 'valid', 'days_left'];
+  const PH = ['name', 'id', 'date', 'sales', 'sales_name', 'created_by', 'segment', 'department', 'purpose', 'notes', 'tag', 'valid', 'days_left'];
   const DEFAULT_TPLS = [
-    { id: 'formal', name: 'Rate Quote — Formal', body: 'Dear {{name}},\n\nGreetings! Please find our rate quote below:\n\n🧾 *Rate Quote #{{id}}*\n📅 Date: {{date}}\n🏢 Segment: {{segment}}\n🏬 Department: {{department}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n🏷 Tag: {{tag}}\n⏳ Valid till: *{{valid}}* ({{days_left}})\n\nFor any query please contact {{sales_name}}.\n\nThank you.' },
-    { id: 'short', name: 'Short', body: '*Rate Quote #{{id}}* · {{purpose}}\n{{notes}}\nValid till *{{valid}}* — {{sales_name}}' },
-    { id: 'remind', name: 'Validity reminder', body: 'Hello {{name}},\n\nGentle reminder: our *Rate Quote #{{id}}* ({{purpose}}) is valid till *{{valid}}* — {{days_left}}.\nPlease confirm before the validity ends.\n\n— {{sales_name}}' },
-    { id: 'hindi', name: 'Hinglish', body: 'Namaste {{name}} ji 🙏\n\nAapke liye *Rate Quote #{{id}}* taiyaar hai.\n📅 Tarikh: {{date}}\n🏢 Segment: {{segment}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n⏳ Valid: *{{valid}}* tak ({{days_left}})\n\nKoi bhi sawaal ho to {{sales_name}} se sampark karein. Dhanyavaad!' }
+    { id: 'formal', name: 'Rate Quote — Formal', body: 'Dear {{name}},\n\nGreetings! Please find our rate quote below:\n\n🧾 *Rate Quote #{{id}}*\n📅 Date: {{date}}\n🏢 Segment: {{segment}}\n🏬 Department: {{department}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n🏷 Tag: {{tag}}\n⏳ Valid till: *{{valid}}* ({{days_left}})\n\nFor any query please contact {{created_by}}.\n\nThank you.' },
+    { id: 'short', name: 'Short', body: '*Rate Quote #{{id}}* · {{purpose}}\n{{notes}}\nValid till *{{valid}}* — {{created_by}}' },
+    { id: 'remind', name: 'Validity reminder', body: 'Hello {{name}},\n\nGentle reminder: our *Rate Quote #{{id}}* ({{purpose}}) is valid till *{{valid}}* — {{days_left}}.\nPlease confirm before the validity ends.\n\n— {{created_by}}' },
+    { id: 'hindi', name: 'Hinglish', body: 'Namaste {{name}} ji 🙏\n\nAapke liye *Rate Quote #{{id}}* taiyaar hai.\n📅 Tarikh: {{date}}\n🏢 Segment: {{segment}}\n🎯 Purpose: {{purpose}}\n📝 Details: {{notes}}\n⏳ Valid: *{{valid}}* tak ({{days_left}})\n\nKoi bhi sawaal ho to {{created_by}} se sampark karein. Dhanyavaad!' }
   ];
   const tpls = () => (Array.isArray(S().quoteWaTemplates) && S().quoteWaTemplates.length ? S().quoteWaTemplates : DEFAULT_TPLS);
   const canTpl = () => isFull() || me().role === 'HOD';
   function vars(q) {
     const dl = q.validDate ? daysBetween(today(), q.validDate) : null;
-    return { id: String(q.no || ''), date: dmyTime(q.dateTime), sales: salesName(q), sales_name: salesFull(q) || salesName(q), segment: q.segment || '', department: q.department || '', purpose: q.purpose || '', notes: q.notes || '', tag: q.tag || '', valid: dmy(q.validDate),
+    return { id: String(q.no || ''), date: dmyTime(q.dateTime), sales: salesName(q), sales_name: salesFull(q) || salesName(q), created_by: creatorName(q), segment: q.segment || '', department: q.department || '', purpose: q.purpose || '', notes: q.notes || '', tag: q.tag || '', valid: dmy(q.validDate),
       days_left: dl === null ? '' : dl < 0 ? 'expired' : dl === 0 ? 'valid till today' : `${dl} day${dl === 1 ? '' : 's'} left` };
   }
   /** fill a template; a line whose placeholders are all empty is dropped. keepName leaves {{name}} for later. */
@@ -143,9 +168,35 @@
   .rq-chips{display:flex;gap:5px;flex-wrap:wrap}
   .rq-chips button{border:1px solid var(--border);background:var(--bg-input);color:inherit;border-radius:999px;font-size:11.5px;padding:4px 10px;cursor:pointer}
   .rq-chips button.on{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff}
-  .rq-wa{display:flex;gap:8px;align-items:center}
-  .rq-wa .input{flex:1;min-width:0;font-size:12px}
-  .rq-wa a{white-space:nowrap;background:#25D366;color:#fff;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700;text-decoration:none}
+  .rq-wa{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .rq-wa select{flex:1 1 110px;min-width:0}
+  .rq-wa .rq-wabtn{white-space:nowrap;background:#25D366;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .rq-wa .rq-wabtn:hover{filter:brightness(1.05)}
+  .rq-dd{position:relative}
+  .rq-dd>summary{list-style:none;cursor:pointer;min-height:40px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:8px 34px 8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-input);font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:relative}
+  .rq-dd>summary::-webkit-details-marker{display:none}
+  .rq-dd>summary::after{content:'▾';position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--text-muted)}
+  .rq-dd>summary b{background:var(--primary,#3b82f6);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;flex:none}
+  .rq-dd>summary span{overflow:hidden;text-overflow:ellipsis}
+  .rq-dd .dd-ph{color:var(--text-muted)}
+  .rq-dd[open]>summary{border-color:var(--primary,#3b82f6);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+  .rq-dd .dd-panel{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 4px);background:var(--bg-card,#1e293b);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);padding:8px;display:flex;flex-direction:column;gap:6px}
+  .rq-dd .dd-q{width:100%;box-sizing:border-box;border:1px solid var(--border);background:var(--bg-input);color:inherit;border-radius:8px;padding:8px 10px;font:inherit;font-size:12.5px}
+  .rq-dd .dd-list{max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+  .rq-dd .dd-list label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;text-transform:none;font-weight:400;letter-spacing:0}
+  .rq-dd .dd-list label:hover{background:var(--bg-input)}
+  .rq-dd .dd-list label.on{background:rgba(59,130,246,.12)}
+  .rq-dd .dd-list input{display:none}
+  .rq-dd .dd-av{width:26px;height:26px;border-radius:50%;background:var(--bg-input);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;flex:none}
+  .rq-dd label.on .dd-av{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff}
+  .rq-dd .dd-nm{display:flex;flex-direction:column;min-width:0;flex:1}
+  .rq-dd .dd-nm b{font-size:12.5px}
+  .rq-dd .dd-nm small{font-size:10.5px;color:var(--text-muted)}
+  .rq-dd .dd-ck{color:var(--primary,#3b82f6);font-weight:800;visibility:hidden}
+  .rq-dd label.on .dd-ck{visibility:visible}
+  .rq-dd .dd-foot{display:flex;align-items:center;gap:6px;border-top:1px solid var(--border);padding-top:6px}
+  .rq-dd .dd-foot .dd-cnt{flex:1;font-size:11.5px}
+  .rq-dd .dd-foot .btn{padding:5px 10px;font-size:12px}
   .rq-card{cursor:pointer}
   .rq-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .rq-sh-row>label{display:block;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px}
@@ -179,14 +230,13 @@
   /* ---------- draft ---------- */
   function newDraft() {
     const u = me(); const dt = nowLocal();
-    return { no: nextNo(), dateTime: dt, salesUserId: u.id, salesPerson: u.username, segment: '', department: u.group && u.group !== 'ALL' ? u.group : '', notes: '', purpose: '', tag: '', validDate: addDays(ymdOf(dt), validDays()), validAuto: true };
+    return { no: nextNo(), dateTime: dt, salesUserIds: [], createdById: u.id, createdBy: u.fullName, segment: '', department: u.group && u.group !== 'ALL' ? u.group : '', notes: '', purpose: '', tag: '', validDate: addDays(ymdOf(dt), validDays()), validAuto: true };
   }
-  const toDraft = q => Object.assign({}, q, { validAuto: false });
+  const toDraft = q => Object.assign({}, q, { validAuto: false, salesUserIds: salesIds(q).slice() });
   function syncFromDom() {
     const d = state.quoteDraft; const f = document.getElementById('rq-form'); if (!d || !f) return;
     f.querySelectorAll('[data-rq]').forEach(el => {
       const k = el.dataset.rq;
-      if (k === 'salesUserId') { d.salesUserId = el.value; const u = userById(el.value); d.salesPerson = u ? u.username : ''; return; }
       if (k === 'days') return;
       d[k] = el.value;
     });
@@ -196,8 +246,6 @@
     const days = document.querySelector('[data-rq="days"]');
     if (days) days.value = d.validDate ? String(daysBetween(ymdOf(d.dateTime), d.validDate)) : '';
     document.querySelectorAll('.rq-chips [data-rq-plus]').forEach(b => b.classList.toggle('on', !!d.validDate && daysBetween(ymdOf(d.dateTime), d.validDate) === +b.dataset.rqPlus));
-    const wa = document.getElementById('rq-wa-link'); const a = document.getElementById('rq-wa-go');
-    if (wa) wa.value = waLink(d);
   }
 
   /* ---------- screens ---------- */
@@ -221,7 +269,7 @@
       <div class="stack-sm" id="rq-list">
       ${list.map(q => {
         const v = validity(q);
-        const hay = ['#' + q.no, q.no, salesName(q), salesFull(q), q.segment, q.department, q.purpose, q.tag, q.notes].join(' ').toLowerCase();
+        const hay = ['#' + q.no, q.no, salesName(q), salesFull(q), creatorName(q), q.segment, q.department, q.purpose, q.tag, q.notes].join(' ').toLowerCase();
         return `<div class="card rq-card anim-card" data-action="rq-open" data-id="${E(q.id)}" data-hay="${E(hay)}" style="border-left:3px solid ${v.k === 'exp' ? '#EF4444' : '#10B981'};">
           <div class="row-between" style="gap:8px;">
             <span class="row" style="gap:8px;min-width:0;"><span class="rq-no">${E(q.no)}</span><span style="min-width:0;"><b style="font-size:13.5px;">${E(q.purpose || 'Rate quote')}</b><div class="hint" style="font-size:11.5px;">👤 ${E(salesName(q))} · 📅 ${E(dmyTime(q.dateTime))}${q.segment ? ' · 🏢 ' + E(q.segment) : ''}${q.department ? ' · ' + E(q.department) : ''}${(q.shares || []).length ? ' · 📤 ' + q.shares.length + ' sent' : ''}</div></span></span>
@@ -237,7 +285,8 @@
   function renderEditor(d) {
     const ro = d.id && !canEdit(appData.quotes.find(x => x.id === d.id) || d);
     const dis = ro ? 'disabled' : '';
-    const us = segUsers(d, users()); const cur = userById(d.salesUserId); const curIn = us.some(u => u.id === d.salesUserId);
+    const T = tpls(); const tplSel = state.rqFormTpl && T.some(t => t.id === state.rqFormTpl) ? state.rqFormTpl : T[0].id;
+    const creator = d.createdById ? userById(d.createdById) : null;
     const tags = [...new Set(appData.quotes.map(q => q.tag).filter(Boolean))].slice(0, 80);
     const purposes = [...new Set(appData.quotes.map(q => q.purpose).filter(Boolean))].slice(0, 80);
     const days = d.validDate ? daysBetween(ymdOf(d.dateTime), d.validDate) : '';
@@ -252,11 +301,7 @@
         <div class="rq-f"><label>Date_time</label><input class="input" type="datetime-local" step="1" data-rq="dateTime" value="${E(String(d.dateTime || '').slice(0, 19))}" ${dis}/></div>
         <div class="rq-f"><label>${E(fieldLabel('SEGMENT', 'Segment'))}${fieldReq('SEGMENT') ? '<b>*</b>' : ''}</label><select name="SEGMENT" class="input" data-rq="segment" ${dis}><option value="">Select...</option>${[...new Set(segOptions().concat(d.segment ? [d.segment] : []))].map(x => `<option value="${E(x)}" ${d.segment === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select></div>
         <div class="rq-f"><label>${E(fieldLabel('GROUP', 'Department'))}${fieldReq('GROUP') ? '<b>*</b>' : ''}</label><select name="GROUP" class="input" data-rq="department" ${dis}><option value="">Select...</option>${[...new Set(deptChoices(d.segment).concat(d.department ? [d.department] : []))].map(x => `<option value="${E(x)}" ${d.department === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select></div>
-        <div class="rq-f"><label>Sales person<b>*</b></label><select class="input" data-rq="salesUserId" ${dis}>
-          <option value="">— Select username —</option>
-          ${us.map(u => `<option value="${E(u.id)}" ${u.id === d.salesUserId ? 'selected' : ''}>${E(u.username)}</option>`).join('')}
-          ${d.salesUserId && !curIn ? `<option value="${E(d.salesUserId)}" selected>${E(cur ? cur.username : (d.salesPerson || '?'))}</option>` : ''}
-        </select></div>
+        <div class="rq-f top"><label>Sales person<b>*</b></label><div>${salesDd(d, ro)}<div class="hint" style="font-size:11px;margin-top:4px;">${d.department ? `Users of ${E(d.department)}` : d.segment ? `Users of ${E(d.segment)} — pick a department to narrow` : 'Pick segment → department first to see its users'} · multi-select</div></div></div>
         <div class="rq-f top"><label>Valid date</label><div>
           <div class="rq-valid"><input class="input" type="date" data-rq="validDate" value="${E(d.validDate || '')}" ${dis}/>
             <span class="rq-days">= <input class="input" type="number" min="0" max="3650" data-rq="days" value="${E(days)}" ${dis}/> days</span></div>
@@ -265,7 +310,8 @@
         <div class="rq-f top"><label>Notes</label><textarea class="input" rows="2" data-rq="notes" style="resize:vertical;" ${dis}>${E(d.notes || '')}</textarea></div>
         <div class="rq-f"><label>Purpose</label><input class="input" list="rq-purposes" data-rq="purpose" value="${E(d.purpose || '')}" ${dis}/></div>
         <div class="rq-f"><label>Tag</label><input class="input" list="rq-tags" data-rq="tag" value="${E(d.tag || '')}" ${dis}/></div>
-        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><input class="input" id="rq-wa-link" value="${E(waLink(d))}" readonly tabindex="-1"/><a id="rq-wa-go" href="#" data-action="rq-share">📤 Send</a></div></div>
+        <div class="rq-f"><label>Created by</label><input class="input" value="${E(creator ? creator.username + (creator.fullName ? ' — ' + creator.fullName : '') : (d.createdBy || ''))}" readonly tabindex="-1"/></div>
+        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select><button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
         ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -301,11 +347,12 @@
   function save(keep) {
     syncFromDom();
     const d = state.quoteDraft; const u = me(); const now = Date.now();
-    if (!d.salesUserId) { showToast('Select the sales person.', 'error'); return null; }
+    if (!salesIds(d).length) { showToast('Select the sales person(s).', 'error'); return null; }
     if (!d.dateTime) { showToast('Enter the date & time.', 'error'); return null; }
     if (fieldReq('SEGMENT') && !d.segment) { showToast(`Select the ${fieldLabel('SEGMENT', 'segment').toLowerCase()}.`, 'error'); return null; }
     if (fieldReq('GROUP') && !d.department) { showToast(`Select the ${fieldLabel('GROUP', 'department').toLowerCase()}.`, 'error'); return null; }
-    const data = { dateTime: String(d.dateTime).slice(0, 19), salesUserId: d.salesUserId, salesPerson: d.salesPerson, segment: d.segment || '', department: d.department || '', notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
+    const sIds = salesIds(d);
+    const data = { dateTime: String(d.dateTime).slice(0, 19), salesUserIds: sIds, salesUserId: sIds[0] || '', salesPerson: sIds.map(id => (userById(id) || {}).username).filter(Boolean).join(', '), segment: d.segment || '', department: d.department || '', notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
     let q = d.id && appData.quotes.find(x => x.id === d.id);
     if (q) {
       if (!canEdit(q)) { showToast('Only the creator, sales person or Admin can edit this quote.', 'error'); return null; }
@@ -313,17 +360,39 @@
       addLog('EDITED', `Updated Rate Quote #${q.no}`);
     } else {
       const no = nextNo();
-      q = Object.assign({ id: 'RQ-' + now.toString(36) + Math.random().toString(36).slice(2, 6), no, createdBy: u.fullName, createdAt: now, updatedAt: now }, data);
+      q = Object.assign({ id: 'RQ-' + now.toString(36) + Math.random().toString(36).slice(2, 6), no, createdBy: u.fullName, createdById: u.id, createdAt: now, updatedAt: now }, data);
       S().lastQuoteSeq = no;
       appData.quotes.unshift(q);
       addLog('ADDED', `Added Rate Quote #${no} (${salesName(q)})`);
     }
-    q.whatsapp = waLink(q);
+    delete q.whatsapp;
     state.quoteDraft = keep ? toDraft(q) : null;
     window.saveData(); render();
     showToast(`✅ Rate Quote #${q.no} saved`, 'success');
     return q;
   }
+
+  /* ---------- sales person dropdown ---------- */
+  function spSummary() {
+    const d = state.quoteDraft; const det = document.getElementById('rq-sales-dd'); if (!d || !det) return;
+    const names = salesIds(d).map(id => (userById(id) || {}).username).filter(Boolean);
+    const scope = d.department || d.segment;
+    det.querySelector('summary').innerHTML = names.length ? `<b>${names.length}</b> <span>${E(names.join(', '))}</span>` : `<span class="dd-ph">${E(scope ? `Select from ${scope}…` : 'Select username…')}</span>`;
+    const c = det.querySelector('.dd-cnt'); if (c) c.textContent = names.length + ' selected';
+    det.querySelectorAll('[data-rq-sp]').forEach(x => { x.checked = salesIds(d).includes(x.dataset.rqSp); x.closest('label').classList.toggle('on', x.checked); });
+    const wb = document.querySelector('.rq-wabtn'); if (wb) wb.textContent = '📤 WhatsApp' + (names.length > 1 ? ` (${names.length})` : '');
+  }
+  function spToggle(id, on) {
+    const d = state.quoteDraft; let ids = salesIds(d).filter(x => x !== id); if (on) ids.push(id); d.salesUserIds = ids; spSummary();
+  }
+  document.addEventListener('click', e => { // outside click closes the dropdown
+    const det = document.getElementById('rq-sales-dd');
+    if (det && det.open && !e.target.closest('#rq-sales-dd')) det.open = false;
+  }, true);
+  document.addEventListener('input', e => {
+    if (!e.target.matches || !e.target.matches('[data-rq-ddq]')) return;
+    const v = lc(e.target.value); document.querySelectorAll('#rq-sales-dd .dd-list label').forEach(l => { l.style.display = !v || l.dataset.hay.includes(v) ? '' : 'none'; });
+  }, true);
 
   /* ---------- events ---------- */
   document.addEventListener('input', e => {
@@ -351,10 +420,12 @@
       clearTimeout(window.__rqSegT); window.__rqSegT = setTimeout(() => {
         const d = state.quoteDraft; if (!d) return; syncFromDom();
         if (k === 'segment') { const ok = deptChoices(d.segment); if (!ok.includes(d.department)) d.department = ok[0] || ''; }
+        const el = eligible(d).map(u => u.id); d.salesUserIds = salesIds(d).filter(id => el.includes(id));
         render();
       }, 0); return;
     }
-    if (k === 'salesUserId' && state.quoteDraft) { syncFromDom(); refreshDerived(); }
+    if (e.target.id === 'rq-form-tpl') { state.rqFormTpl = e.target.value; return; }
+    if (e.target.dataset && e.target.dataset.rqSp && state.quoteDraft) { spToggle(e.target.dataset.rqSp, e.target.checked); return; }
   }, true);
 
   document.addEventListener('click', e => {
@@ -376,11 +447,26 @@
       case 'rq-new': state.quoteDraft = newDraft(); render(); return;
       case 'rq-open': if (q && canSee(q)) { state.quoteDraft = toDraft(q); render(); } return;
       case 'rq-save': save(); return;
+      case 'rq-sp-done': { const det = document.getElementById('rq-sales-dd'); if (det) det.open = false; return; }
+      case 'rq-sp-clear': if (state.quoteDraft) { state.quoteDraft.salesUserIds = []; spSummary(); } return;
+      case 'rq-sp-all': if (state.quoteDraft) { const vis = [...document.querySelectorAll('#rq-sales-dd .dd-list label')].filter(l => l.style.display !== 'none').map(l => l.querySelector('[data-rq-sp]').dataset.rqSp); state.quoteDraft.salesUserIds = [...new Set(salesIds(state.quoteDraft).concat(vis))]; spSummary(); } return;
+      case 'rq-tpledit-form': { if (!canTpl()) return; const d = state.quoteDraft; const orig = d && d.id && appData.quotes.find(x => x.id === d.id); const x = orig && !canEdit(orig) ? orig : save(true); if (x) { openShare(x, { tpl: state.rqFormTpl }); renderTplEditor(); } return; }
       case 'rq-share': {
         const d = state.quoteDraft; if (!d) return;
         const orig = d.id && appData.quotes.find(x => x.id === d.id);
         const x = orig && !canEdit(orig) ? orig : save(true);
-        if (x) openShare(x);
+        if (!x) return;
+        const tplId = state.rqFormTpl || tpls()[0].id;
+        const R = salesIds(x).map(userById).filter(Boolean);
+        const withNo = R.filter(u => normPhone(u.mobile));
+        if (R.length === 1 && withNo.length === 1) { // one sales person: open WhatsApp straight away
+          const u = withNo[0]; const t = tpls().find(z => z.id === tplId) || tpls()[0];
+          const msg = personal(fill(t.body, x, true), u.fullName || u.username);
+          logShare(x, u.fullName || u.username, normPhone(u.mobile), t.name);
+          openExternal(waTo(normPhone(u.mobile), msg));
+          return;
+        }
+        openShare(x, { tpl: tplId, sel: R.map(u => u.id) });
         return;
       }
       case 'rq-share-card': if (q && canSee(q)) openShare(q); return;
@@ -422,7 +508,8 @@
   /** every active user with the mobile number saved in their profile (Team › user › Mobile no.) */
   function people(q) {
     const list = appData.users.filter(u => !u.disabled && u.role !== 'Developer');
-    return segUsers(q || {}, list).map(u => ({ id: u.id, name: u.fullName || u.username, user: u.username || '', phone: normPhone(u.mobile), seg: inSeg(u, q && q.segment) && !!(q && q.segment), dep: inDept(u, q && q.department) }));
+    const sp = new Set(q ? salesIds(q) : []);
+    return segUsers(q || {}, list).sort((a, b) => (sp.has(b.id) - sp.has(a.id))).map(u => ({ id: u.id, name: u.fullName || u.username, user: u.username || '', phone: normPhone(u.mobile), seg: inSeg(u, q && q.segment) && !!(q && q.segment), dep: inDept(u, q && q.department) }));
   }
   function parseExtra(t) {
     return String(t || '').split(/\n|;/).map(x => x.trim()).filter(Boolean).map((raw, i) => {
@@ -431,11 +518,21 @@
     });
   }
   const shareQuote = () => state.rqShare && appData.quotes.find(x => x.id === state.rqShare.qid);
-  function openShare(q) {
+  function openShare(q, opt) {
+    opt = opt || {};
     const prev = state.rqShare && state.rqShare.qid === q.id ? state.rqShare : null;
-    state.rqShare = prev || { qid: q.id, tpl: (state.rqShare && state.rqShare.tpl) || tpls()[0].id, sel: [], extra: '', sent: {}, msg: null };
+    state.rqShare = prev || { qid: q.id, tpl: tpls()[0].id, sel: [], extra: '', sent: {}, msg: null };
+    if (opt.tpl && opt.tpl !== state.rqShare.tpl) { state.rqShare.tpl = opt.tpl; state.rqShare.msg = null; }
+    if (opt.sel) state.rqShare.sel = opt.sel.slice();
+    else if (!prev) state.rqShare.sel = salesIds(q).slice();
     renderShare();
   }
+  function logShare(q, name, phone, tplName) {
+    q.shares = (q.shares || []).concat({ name, phone, at: Date.now(), tpl: tplName || '', by: me().fullName }).slice(-200);
+    q.updatedAt = Date.now();
+    addLog('WHATSAPP', `Rate Quote #${q.no} sent to ${name || '+' + phone}`); window.saveData();
+  }
+  function openExternal(url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
   function renderShare() {
     const sh = state.rqShare; const q = shareQuote(); if (!q) return;
     const T = tpls(); const t = T.find(x => x.id === sh.tpl) || T[0]; sh.tpl = t.id;
@@ -523,12 +620,7 @@
     if (a && state.rqShare) {
       const sh = state.rqShare; const q = shareQuote(); const ph = a.dataset.rqSend; const name = a.dataset.name || '';
       sh.sent[ph] = Date.now();
-      if (q) {
-        const t = tpls().find(x => x.id === sh.tpl);
-        q.shares = (q.shares || []).concat({ name, phone: ph, at: Date.now(), tpl: t ? t.name : '', by: me().fullName }).slice(-200);
-        q.updatedAt = Date.now();
-        addLog('WHATSAPP', `Rate Quote #${q.no} sent to ${name || '+' + ph}`); window.saveData();
-      }
+      if (q) { const t = tpls().find(x => x.id === sh.tpl); logShare(q, name, ph, t ? t.name : ''); }
       setTimeout(refreshQueue, 60); return; // let the link open first
     }
     if (e.target.closest('#rq-any')) { const q = shareQuote(); if (q) addLog('WHATSAPP', `Rate Quote #${q.no} shared on WhatsApp`); return; }
@@ -562,5 +654,5 @@
     showToast(`✓ ${L.length} template(s) saved`, 'success'); backToShare();
   }, true);
 
-  window.taskooQuote = { waText, waLink, validity, salesName, salesFull, dmyTime, fill, tpls };
+  window.taskooQuote = { waText, waLink, validity, salesName, salesFull, creatorName, dmyTime, fill, tpls };
 })();
