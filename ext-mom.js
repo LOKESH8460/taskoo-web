@@ -305,7 +305,7 @@
   function renderView(m) {
     const ed = canEdit(m);
     const open = (m.points || []).filter(p => p.concern && !p.taskId && isTaskType(p.type)).length;
-    const wa = 'https://wa.me/?text=' + encodeURIComponent(waText(m));
+    const wa = window.taskooWaHref('', waText(m));
     return `<div class="stack">
       <div class="card stack-sm">
         <div class="row-between" style="gap:6px;flex-wrap:wrap;">

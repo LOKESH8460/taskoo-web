@@ -436,7 +436,7 @@
     if (m && !out.some(r => r.num === m[1])) out.push({ name: 'Task WhatsApp no.', why: 'Link', num: m[1] });
     return out;
   }
-  const waUrl = (num, text) => 'https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(text);
+  const waUrl = (num, text) => window.taskooWaHref(num, text); // not wa.me: its redirect breaks emoji
   function pickTemplate(t) {
     const L = S().waTemplates;
     const want = state.waTpl && L.find(x => x.id === state.waTpl);

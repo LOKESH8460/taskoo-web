@@ -147,7 +147,8 @@
   const personal = (msg, name) => String(msg || '').replace(/\{\{name\}\}/g, name || 'Sir/Madam');
   const waText = q => fill(tpls()[0].body, q, false);
   const waLink = q => 'https://api.whatsapp.com/send?phone=&text=' + encodeURIComponent(waText(q));
-  const waTo = (phone, text) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+  // v9.5.3: api.whatsapp.com directly — the wa.me redirect turns emoji into � (U+FFFD)
+  const waTo = (phone, text) => window.taskooWaHref(phone, text);
   function normPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '0') d = d.slice(1); if (d.length === 10) d = '91' + d; return d.length >= 11 && d.length <= 15 ? d : ''; }
   const visible = () => appData.quotes.filter(canSee).sort((a, b) => (Number(b.no) || 0) - (Number(a.no) || 0));
 
@@ -576,7 +577,7 @@
     const R = recipients(); const msg = sh.msg !== null ? sh.msg : (document.getElementById('rq-msg') || {}).value || '';
     const ok = R.filter(r => r.phone); const sent = ok.filter(r => sh.sent[r.phone]).length;
     const n = document.getElementById('rq-sel-n'); if (n) n.textContent = ok.length ? `· ${ok.length} selected` : '';
-    const any = document.getElementById('rq-any'); if (any) any.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(personal(msg, ''));
+    const any = document.getElementById('rq-any'); if (any) any.href = window.taskooWaHref('', personal(msg, ''));
     const next = R.findIndex(r => r.phone && !sh.sent[r.phone]);
     box.innerHTML = R.length ? R.map((r, i) => r.phone
       ? `<div class="rq-q ${sh.sent[r.phone] ? 'done' : ''} ${i === next ? 'next' : ''}"><span class="rq-pn"><b>${E(r.name || '+' + r.phone)}</b><small>+${E(r.phone)}</small></span><a target="_blank" rel="noopener" href="${E(waTo(r.phone, personal(msg, r.name)))}" data-rq-send="${E(r.phone)}" data-name="${E(r.name)}">${sh.sent[r.phone] ? '✓ Sent · again' : 'Send ▶'}</a></div>`
