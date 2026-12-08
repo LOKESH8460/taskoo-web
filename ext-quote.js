@@ -148,7 +148,12 @@
   const waText = q => fill(tpls()[0].body, q, false);
   const waLink = q => 'https://api.whatsapp.com/send?phone=&text=' + encodeURIComponent(waText(q));
   // v9.5.3: api.whatsapp.com directly — the wa.me redirect turns emoji into � (U+FFFD)
-  const waTo = (phone, text) => window.taskooWaHref(phone, text);
+  /* v9.5.4: "Remove emoji" tick (per user) — strips emoji from the text that goes to WhatsApp */
+  const noEmoji = () => { const u = me(); return !!(u && u.prefs && u.prefs.waNoEmoji); };
+  const stripEmoji = t => String(t || '').replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}‍︎️⃣]/gu, '').replace(/^[ \t]+/gm, '').replace(/[ \t]{2,}/g, ' ');
+  const outText = t => (noEmoji() ? stripEmoji(t) : String(t || ''));
+  const waTo = (phone, text) => window.taskooWaHref(phone, outText(text));
+  const noEmoBox = () => `<label class="rq-noemo" title="Send the WhatsApp message without emoji"><input type="checkbox" data-rq-noemo ${noEmoji() ? 'checked' : ''}/> Remove emoji</label>`;
   function normPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '0') d = d.slice(1); if (d.length === 10) d = '91' + d; return d.length >= 11 && d.length <= 15 ? d : ''; }
   const visible = () => appData.quotes.filter(canSee).sort((a, b) => (Number(b.no) || 0) - (Number(a.no) || 0));
 
@@ -173,6 +178,8 @@
   .rq-wa select{flex:1 1 110px;min-width:0}
   .rq-wa .rq-wabtn{white-space:nowrap;background:#25D366;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
   .rq-wa .rq-wabtn:hover{filter:brightness(1.05)}
+  .rq-noemo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);cursor:pointer;white-space:nowrap;user-select:none}
+  .rq-noemo input{width:16px;height:16px;margin:0}
   .rq-dd{position:relative}
   .rq-dd>summary{list-style:none;cursor:pointer;min-height:40px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:8px 34px 8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-input);font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:relative}
   .rq-dd>summary::-webkit-details-marker{display:none}
@@ -312,7 +319,7 @@
         <div class="rq-f"><label>Purpose</label><input class="input" list="rq-purposes" data-rq="purpose" value="${E(d.purpose || '')}" ${dis}/></div>
         <div class="rq-f"><label>Tag</label><input class="input" list="rq-tags" data-rq="tag" value="${E(d.tag || '')}" ${dis}/></div>
         <div class="rq-f"><label>Created by</label><input class="input" value="${E(creator ? creator.username + (creator.fullName ? ' — ' + creator.fullName : '') : (d.createdBy || ''))}" readonly tabindex="-1"/></div>
-        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select><button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
+        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
         ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -424,6 +431,11 @@
         const el = eligible(d).map(u => u.id); d.salesUserIds = salesIds(d).filter(id => el.includes(id));
         render();
       }, 0); return;
+    }
+    if (e.target.matches && e.target.matches('[data-rq-noemo]')) {
+      const u = me(); if (!u) return; u.prefs = u.prefs || {}; u.prefs.waNoEmoji = e.target.checked; u.updatedAt = Date.now();
+      document.querySelectorAll('[data-rq-noemo]').forEach(x => { x.checked = e.target.checked; });
+      window.saveData(); refreshQueue(); return;
     }
     if (e.target.id === 'rq-form-tpl') { state.rqFormTpl = e.target.value; return; }
     if (e.target.dataset && e.target.dataset.rqSp && state.quoteDraft) { spToggle(e.target.dataset.rqSp, e.target.checked); return; }
@@ -561,7 +573,7 @@
         </div>
       </div>
       <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-ghost" data-action="rq-copy" style="padding:6px 10px;font-size:12px;">📋 Copy message</button>
+        <span class="row" style="gap:8px;"><button type="button" class="btn btn-ghost" data-action="rq-copy" style="padding:6px 10px;font-size:12px;">📋 Copy message</button>${noEmoBox()}</span>
         <span class="row" style="gap:6px;"><a class="btn" id="rq-any" target="_blank" rel="noopener" style="background:#25D366;color:#fff;padding:7px 12px;font-size:12px;text-decoration:none;">📤 Pick contact / group in WhatsApp</a><button type="button" class="btn btn-ghost" data-action="close-modal" style="padding:6px 12px;">Close</button></span>
       </div>
     </div>`);
@@ -577,7 +589,7 @@
     const R = recipients(); const msg = sh.msg !== null ? sh.msg : (document.getElementById('rq-msg') || {}).value || '';
     const ok = R.filter(r => r.phone); const sent = ok.filter(r => sh.sent[r.phone]).length;
     const n = document.getElementById('rq-sel-n'); if (n) n.textContent = ok.length ? `· ${ok.length} selected` : '';
-    const any = document.getElementById('rq-any'); if (any) any.href = window.taskooWaHref('', personal(msg, ''));
+    const any = document.getElementById('rq-any'); if (any) any.href = waTo('', personal(msg, ''));
     const next = R.findIndex(r => r.phone && !sh.sent[r.phone]);
     box.innerHTML = R.length ? R.map((r, i) => r.phone
       ? `<div class="rq-q ${sh.sent[r.phone] ? 'done' : ''} ${i === next ? 'next' : ''}"><span class="rq-pn"><b>${E(r.name || '+' + r.phone)}</b><small>+${E(r.phone)}</small></span><a target="_blank" rel="noopener" href="${E(waTo(r.phone, personal(msg, r.name)))}" data-rq-send="${E(r.phone)}" data-name="${E(r.name)}">${sh.sent[r.phone] ? '✓ Sent · again' : 'Send ▶'}</a></div>`
@@ -634,7 +646,7 @@
       case 'rq-p-none': stopEv(e); if (sh) setSel([]); return;
       case 'rq-p-seg': { stopEv(e); if (!sh) return; const q = shareQuote(); setSel([...new Set(sh.sel.concat(ppl().filter(p => p.phone && (q.department ? p.dep : p.seg)).map(p => p.id)))]); return; }
       case 'rq-copy': {
-        stopEv(e); const ta = document.getElementById('rq-msg'); const txt = personal(ta ? ta.value : '', '');
+        stopEv(e); const ta = document.getElementById('rq-msg'); const txt = outText(personal(ta ? ta.value : '', ''));
         (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => showToast('📋 Message copied', 'success')).catch(() => { if (ta) { ta.select(); document.execCommand('copy'); showToast('📋 Message copied', 'success'); } });
         return;
       }

@@ -127,15 +127,10 @@
   }
   function hashPassword(username, password) { return sha256('ambika:' + String(username).toLowerCase() + ':' + String(password)); }
   /** v9.3.0: name the password hash was made with (stays the old username after a username rename) */
-  /** v9.5.3: WhatsApp link that keeps emoji. wa.me (and the api.whatsapp.com page on PC) turn emoji into �,
-      so: phone -> api.whatsapp.com (handed straight to the app), Windows app -> whatsapp:// (WhatsApp Desktop),
-      PC browser -> web.whatsapp.com */
+  /** WhatsApp link (wa.me, as before v9.5.3) */
   function waHref(phone, text) {
-    const p = String(phone || '').replace(/\D/g, ''); const t = encodeURIComponent(String(text || ''));
-    const q = (p ? 'phone=' + p + '&' : '') + 'text=' + t;
-    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) return 'https://api.whatsapp.com/send?' + q;
-    if (window.electronAPI) return 'whatsapp://send?' + q;
-    return 'https://web.whatsapp.com/send?' + q;
+    const p = String(phone || '').replace(/\D/g, '');
+    return 'https://wa.me/' + p + '?text=' + encodeURIComponent(String(text || ''));
   }
   window.taskooWaHref = waHref;
   function pwName(u) { return (u && (u.pwName || u.username)) || ''; }
