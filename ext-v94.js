@@ -242,6 +242,7 @@
       ['attendees', 'regarding'].forEach(k => { if (Array.isArray(m[k])) m[k] = m[k].map(x => (x === oldN ? newN : x)); });
       (m.points || []).forEach(p => swapObj(p, oldN, newN));
     });
+    (appData.quotes || []).forEach(q => { ['createdBy', 'updatedBy'].forEach(k => { if (q[k] === oldN) q[k] = newN; }); });
     (appData.notifications || []).forEach(x => { if (x.forUser === oldN) x.forUser = newN; });
     (appData.devices || []).forEach(d => { if (d.userId === u.id || d.userName === oldN) { d.userName = newN; d.updatedAt = Date.now(); } });
     u.fullName = newN; u.updatedAt = Date.now();
