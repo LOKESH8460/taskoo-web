@@ -228,6 +228,44 @@
   .rq-msg{font-size:12.5px;line-height:1.45;resize:vertical;width:100%;box-sizing:border-box}
   .rq-shgrid{display:grid;grid-template-columns:1fr;gap:12px}
   @media (min-width:900px){.rq-shgrid{grid-template-columns:1fr 1fr}}
+  .rq-sel3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .rq-sel3 .input{min-width:0;font-size:12.5px;padding:7px 8px}
+  .rq-tb{padding:6px 11px;font-size:12px}
+  .rq-tb.on{border-color:var(--primary,#3b82f6);color:var(--primary,#3b82f6)}
+  .rq-cnt{background:var(--primary,#3b82f6);color:#fff;border-radius:999px;font-size:10px;padding:0 6px;margin-left:3px}
+  .rq-fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .rq-fgrid label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--text-muted)}
+  .rq-fgrid .input{font-size:12.5px;font-weight:400;min-width:0}
+  .rq-seg{display:inline-flex;gap:4px;flex-wrap:wrap}
+  .rq-seg button{border:1px solid var(--border);background:var(--bg-input);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
+  .rq-seg button.on{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff}
+  .rq-acts{display:flex;gap:6px;flex-wrap:wrap}
+  .rq-acts .btn{padding:4px 10px;font-size:11.5px}
+  .rq-acts .rq-wa-a{color:#25D366;border-color:rgba(37,211,102,.35)}
+  .rq-acts .rq-del-a{color:#ef4444;border-color:rgba(239,68,68,.35)}
+  .rq-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+  .rq-tile{border:1px solid var(--border);border-left:4px solid var(--c);background:var(--bg-input);color:inherit;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+  .rq-tile b{font-size:20px;color:var(--c)}
+  .rq-tile span{font-size:11px;color:var(--text-muted)}
+  .rq-gts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px}
+  .rq-gt .rq-tbl th,.rq-gt .rq-tbl td{padding:6px 6px}
+  .rq-gt-h{font-size:11.5px;font-weight:800;margin-bottom:4px}
+  .rq-tw{overflow:auto;max-width:100%}
+  .rq-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .rq-tbl th{position:sticky;top:0;background:var(--bg-input);text-align:left;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:var(--text-muted);padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+  .rq-tbl td{padding:7px 8px;border-bottom:1px solid var(--border-subtle,var(--border));vertical-align:top}
+  .rq-main tbody tr{cursor:pointer}
+  .rq-main tbody tr:hover{background:var(--bg-input)}
+  .rq-tbl .nw{white-space:nowrap}
+  .rq-notes{min-width:200px;max-width:340px;white-space:pre-wrap}
+  .rq-no.sm{min-width:24px;height:24px;font-size:11.5px;border-radius:7px}
+  .rq-li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-subtle,var(--border));cursor:pointer}
+  .rq-li:last-child{border-bottom:0}
+  .rq-li:hover{background:var(--bg-input)}
+  .rq-dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .rq-li-m{flex:1;min-width:0}
+  .rq-li-t{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:520px){.rq-sel3{grid-template-columns:1fr 1fr}.rq-sel3 select:last-child{grid-column:1/-1}}
   .rq-no{display:inline-flex;min-width:30px;height:30px;padding:0 6px;border-radius:9px;background:var(--primary,#3b82f6);color:#fff;font-weight:800;font-size:13px;align-items:center;justify-content:center}
   @container (min-width: 600px){
     .rq-f{grid-template-columns:170px 1fr;align-items:center;gap:12px}
@@ -258,37 +296,177 @@
   }
 
   /* ---------- screens ---------- */
+  /* ---------- v9.5.6: list / report (like the Task List: filters, view, sort, cards/compact/list/table) ---------- */
+  const RF0 = { sp: 'ALL', st: 'ALL', seg: 'ALL', dept: 'ALL', by: 'ALL', wa: 'ALL', from: '', to: '' };
+  const RF = () => (state.rqF = Object.assign({}, RF0, state.rqF || {}));
+  const pref = (k, def) => { const u = me(); return (u && u.prefs && u.prefs[k]) || def; };
+  function setPref(k, v) { const u = me(); if (!u) return; u.prefs = u.prefs || {}; u.prefs[k] = v; window.saveData(); }
+  const VIEWS = [['cards', '▦ Cards'], ['compact', '▤ Compact'], ['list', '☰ List'], ['table', '▥ Table']];
+  const SORTS = [['no', 'Quote ID'], ['date', 'Date'], ['valid', 'Valid date'], ['sales', 'Sales person'], ['sent', 'WhatsApp sent']];
+  function stKey(q) {
+    const v = validity(q); if (v.k === 'none') return 'NONE'; if (v.k === 'exp') return 'EXP';
+    return daysBetween(today(), q.validDate) <= 3 ? 'SOON' : 'VALID';
+  }
+  const ST_LBL = { VALID: 'Valid', SOON: 'Expiring (≤3 days)', EXP: 'Expired', NONE: 'No valid date' };
+  const hayOf = q => ['#' + q.no, q.no, salesName(q), salesFull(q), creatorName(q), q.segment, q.department, q.purpose, q.tag, q.notes].join(' ').toLowerCase();
+  function filteredQuotes() {
+    const f = RF(); const qq = lc(state.quoteQ);
+    const list = visible().filter(q => (f.sp === 'ALL' || salesIds(q).includes(f.sp))
+      && (f.st === 'ALL' || (f.st === 'OK' ? ['VALID', 'SOON'].includes(stKey(q)) : stKey(q) === f.st))
+      && (f.seg === 'ALL' || q.segment === f.seg) && (f.dept === 'ALL' || q.department === f.dept)
+      && (f.by === 'ALL' || q.createdById === f.by)
+      && (f.wa === 'ALL' || (f.wa === 'YES' ? (q.shares || []).length > 0 : !(q.shares || []).length))
+      && (!f.from || ymdOf(q.dateTime) >= f.from) && (!f.to || ymdOf(q.dateTime) <= f.to)
+      && (!qq || hayOf(q).includes(qq)));
+    const by = pref('rqSort', 'no'); const dir = pref('rqAsc', false) ? 1 : -1;
+    const key = q => by === 'date' ? String(q.dateTime || '') : by === 'valid' ? String(q.validDate || '') : by === 'sales' ? lc(salesName(q)) : by === 'sent' ? (q.shares || []).length : Number(q.no) || 0;
+    return list.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || ((Number(b.no) || 0) - (Number(a.no) || 0)); });
+  }
+  const activeFilters = () => { const f = RF(); return Object.keys(RF0).filter(k => f[k] !== RF0[k]).length; };
+  const opt = (v, l, cur) => `<option value="${E(v)}" ${v === cur ? 'selected' : ''}>${E(l)}</option>`;
+  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => lc(a).localeCompare(lc(b)));
+  function sel(key, first, items) { const f = RF(); return `<select class="input" data-rqf="${key}">${opt('ALL', first, f[key])}${items.map(([v, l]) => opt(v, l, f[key])).join('')}</select>`; }
+  function personItems() {
+    const ids = uniq(visible().flatMap(salesIds)); return ids.map(id => { const u = userById(id); return [id, u ? u.username : id]; }).sort((a, b) => lc(a[1]).localeCompare(lc(b[1])));
+  }
+  function statsOf(list) {
+    const s = { total: list.length, valid: 0, soon: 0, exp: 0, none: 0, sent: 0, shares: 0 };
+    list.forEach(q => { const k = stKey(q); if (k === 'VALID') s.valid++; else if (k === 'SOON') s.soon++; else if (k === 'EXP') s.exp++; else s.none++; const n = (q.shares || []).length; if (n) s.sent++; s.shares += n; });
+    return s;
+  }
+  function groupRows(list, keyFn) {
+    const m = new Map();
+    list.forEach(q => { [].concat(keyFn(q)).forEach(k => { k = k || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(q); }); });
+    return [...m.entries()].map(([name, l]) => Object.assign({ name }, statsOf(l))).sort((a, b) => b.total - a.total || lc(a.name).localeCompare(lc(b.name)));
+  }
+  const personKeys = q => { const n = salesIds(q).map(id => { const u = userById(id); return u ? u.username : ''; }).filter(Boolean); return n.length ? n : [q.salesPerson || '—']; };
+  function grpTable(title, rows, label) {
+    return `<div class="rq-gt"><div class="rq-gt-h">${E(title)}</div><div class="rq-tw"><table class="rq-tbl"><thead><tr><th>${E(label)}</th><th>Total</th><th>Valid</th><th>Expiring</th><th>Expired</th><th>Sent</th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td><b>${E(x.name)}</b></td><td>${x.total}</td><td>${x.valid}</td><td>${x.soon}</td><td>${x.exp}</td><td>${x.sent}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">No data</td></tr>'}</tbody></table></div></div>`;
+  }
+  function reportPanel(list) {
+    const s = statsOf(list);
+    const tile = (n, l, c, st) => `<button type="button" class="rq-tile" data-action="rq-st" data-val="${st}" style="--c:${c}"><b>${n}</b><span>${l}</span></button>`;
+    return `<div class="card stack-sm">
+      <div class="row-between"><b style="font-size:13.5px;">📊 Rate Quote report</b><span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost" data-action="rq-csv" style="padding:5px 10px;font-size:11.5px;">⬇ Excel (CSV)</button><button type="button" class="btn btn-ghost" data-action="rq-print" style="padding:5px 10px;font-size:11.5px;">🖨 Print</button></span></div>
+      <div class="rq-tiles">${tile(s.total, 'Total', '#3b82f6', 'ALL')}${tile(s.valid, 'Valid', '#10b981', 'VALID')}${tile(s.soon, 'Expiring ≤3 days', '#f59e0b', 'SOON')}${tile(s.exp, 'Expired', '#ef4444', 'EXP')}${tile(s.sent, 'Sent on WhatsApp', '#25D366', 'ALL')}</div>
+      <div class="rq-gts">${grpTable('Sales person-wise', groupRows(list, personKeys), 'Sales person')}${grpTable('Department-wise', groupRows(list, q => q.department), 'Department')}${grpTable('Segment-wise', groupRows(list, q => q.segment), 'Segment')}${grpTable('Created by', groupRows(list, creatorName), 'Created by')}</div>
+    </div>`;
+  }
+  function filtersPanel() {
+    const f = RF(); const all = visible();
+    return `<div class="card stack-sm">
+      <div class="rq-fgrid">
+        <label>Segment${sel('seg', 'All segments', uniq(all.map(q => q.segment)).map(x => [x, x]))}</label>
+        <label>Created by${sel('by', 'Anyone', uniq(all.map(q => q.createdById)).map(id => [id, (userById(id) || {}).username || id]))}</label>
+        <label>WhatsApp${sel('wa', 'Any', [['YES', 'Sent'], ['NO', 'Not sent']])}</label>
+        <label>Date from<input class="input" type="date" data-rqf="from" value="${E(f.from)}"/></label>
+        <label>Date to<input class="input" type="date" data-rqf="to" value="${E(f.to)}"/></label>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;">${[['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['month', 'This month']].map(([v, l]) => `<button type="button" class="btn btn-ghost" data-action="rq-range" data-val="${v}" style="padding:4px 10px;font-size:11.5px;">${l}</button>`).join('')}
+        <button type="button" class="btn btn-ghost" data-action="rq-clear" style="padding:4px 10px;font-size:11.5px;margin-left:auto;">✕ Clear filters</button></div>
+    </div>`;
+  }
+  function viewPanel() {
+    const v = pref('rqView', 'cards'); const so = pref('rqSort', 'no'); const asc = pref('rqAsc', false);
+    return `<div class="card stack-sm">
+      <div class="row-between" style="gap:8px;flex-wrap:wrap;"><span class="hint">Layout</span><span class="rq-seg">${VIEWS.map(([k, l]) => `<button type="button" data-action="rq-view" data-val="${k}" class="${v === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
+      <div class="row-between" style="gap:8px;flex-wrap:wrap;"><span class="hint">Sort by</span><span class="row" style="gap:6px;"><select class="input" data-rq-sort style="min-width:150px;">${SORTS.map(([k, l]) => opt(k, l, so)).join('')}</select><button type="button" class="btn btn-ghost" data-action="rq-asc" style="padding:6px 10px;font-size:12px;">${asc ? '↑ Asc' : '↓ Desc'}</button></span></div>
+    </div>`;
+  }
+  function actions(q) {
+    return `<span class="rq-acts"><button type="button" class="btn btn-ghost" data-action="rq-open" data-id="${E(q.id)}">✏ ${canEdit(q) ? 'Edit' : 'View'}</button><button type="button" class="btn btn-ghost rq-wa-a" data-action="rq-share-card" data-id="${E(q.id)}">💬 WhatsApp</button>${canEdit(q) ? `<button type="button" class="btn btn-ghost rq-del-a" data-action="rq-delete-row" data-id="${E(q.id)}">🗑 Delete</button>` : ''}</span>`;
+  }
+  const stColor = q => ({ VALID: '#10B981', SOON: '#F59E0B', EXP: '#EF4444', NONE: '#94A3B8' })[stKey(q)];
+  function body(list) {
+    if (!list.length) return `<div class="card hint" style="text-align:center;padding:26px;">${visible().length ? 'No rate quote matches these filters.' : 'No rate quotes yet. Tap “＋ New Rate Quote”.'}</div>`;
+    const v = pref('rqView', 'cards');
+    const meta = q => `👤 ${E(salesName(q) || '-')} · 📅 ${E(dmyTime(q.dateTime))}${q.segment ? ' · 🏢 ' + E(q.segment) : ''}${q.department ? ' · ' + E(q.department) : ''}${(q.shares || []).length ? ' · 📤 ' + q.shares.length + ' sent' : ''}`;
+    if (v === 'table') {
+      return `<div class="card" style="padding:0;"><div class="rq-tw"><table class="rq-tbl rq-main"><thead><tr><th>ID</th><th>Date &amp; time</th><th>Purpose</th><th>Sales person</th><th>Segment</th><th>Department</th><th>Notes</th><th>Tag</th><th>Valid till</th><th>Status</th><th>Sent</th><th>Created by</th><th></th></tr></thead><tbody>
+        ${list.map(q => { const vv = validity(q); return `<tr data-action="rq-open" data-id="${E(q.id)}"><td><span class="rq-no sm">${E(q.no)}</span></td><td class="nw">${E(dmyTime(q.dateTime))}</td><td><b>${E(q.purpose || '-')}</b></td><td>${E(salesName(q))}</td><td>${E(q.segment || '')}</td><td>${E(q.department || '')}</td><td class="rq-notes">${E(q.notes || '')}</td><td>${q.tag ? `<span class="badge badge-blue">${E(q.tag)}</span>` : ''}</td><td class="nw">${E(dmy(q.validDate))}</td><td><span class="badge ${vv.c}" style="white-space:nowrap;">${E(vv.t)}</span></td><td>${(q.shares || []).length || ''}</td><td>${E(creatorName(q))}</td><td class="nw"><button type="button" class="btn btn-ghost" data-action="rq-share-card" data-id="${E(q.id)}" title="Send on WhatsApp" style="padding:3px 7px;">💬</button></td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+    }
+    if (v === 'list') {
+      return `<div class="card rq-list" style="padding:0;">${list.map(q => { const vv = validity(q); return `<div class="rq-li" data-action="rq-open" data-id="${E(q.id)}"><span class="rq-dot" style="background:${stColor(q)}"></span><div class="rq-li-m"><div class="rq-li-t"><b style="color:var(--primary,#3b82f6);">#${E(q.no)}</b> ${E(q.purpose || 'Rate quote')}</div><div class="hint">👤 ${E(salesName(q) || '-')} · 📅 ${E(dmyTime(q.dateTime))}${q.department ? ' · ' + E(q.department) : ''}</div></div><span class="badge ${vv.c}" style="white-space:nowrap;">${E(vv.t)}</span></div>`; }).join('')}</div>`;
+    }
+    if (v === 'compact') {
+      return `<div class="stack-sm">${list.map(q => { const vv = validity(q); return `<div class="card rq-card anim-card" data-action="rq-open" data-id="${E(q.id)}" style="border-left:3px solid ${stColor(q)};padding:10px 12px;">
+        <div style="font-weight:800;font-size:13.5px;">${E(q.purpose || 'Rate quote')}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11.5px;"><span class="badge badge-blue">#${E(q.no)}</span><span class="badge ${vv.c}">${E(vv.t)}</span><span class="hint">👤 ${E(salesName(q) || '-')}</span><span class="hint">📅 ${E(dmyTime(q.dateTime))}</span>${q.department ? `<span class="hint">🏢 ${E(q.department)}</span>` : ''}${q.tag ? `<span class="badge badge-blue">🏷 ${E(q.tag)}</span>` : ''}${(q.shares || []).length ? `<span class="hint">📤 ${q.shares.length}</span>` : ''}</div>
+        <div style="margin-top:6px;">${actions(q)}</div></div>`; }).join('')}</div>`;
+    }
+    return `<div class="stack-sm">${list.map(q => { const vv = validity(q); return `<div class="card rq-card anim-card" data-action="rq-open" data-id="${E(q.id)}" style="border-left:3px solid ${stColor(q)};">
+      <div class="row-between" style="gap:8px;align-items:flex-start;">
+        <span class="row" style="gap:8px;min-width:0;"><span class="rq-no">${E(q.no)}</span><span style="min-width:0;"><b style="font-size:13.5px;">${E(q.purpose || 'Rate quote')}</b><div class="hint" style="font-size:11.5px;">${meta(q)}</div></span></span>
+        <span class="badge ${vv.c}" style="white-space:nowrap;">${E(vv.t)}</span>
+      </div>
+      ${q.notes || q.tag ? `<div class="hint" style="font-size:11.5px;margin-top:5px;">${q.tag ? `<span class="badge badge-blue">🏷 ${E(q.tag)}</span> ` : ''}${E(q.notes || '')}</div>` : ''}
+      <div style="margin-top:8px;">${actions(q)}</div>
+    </div>`; }).join('')}</div>`;
+  }
+  function countLine(list) {
+    const s = statsOf(list);
+    return `<div class="row-between" style="font-size:11.5px;"><span><b>${list.length}</b> / ${visible().length} quotes</span><span class="row" style="gap:10px;"><span style="color:#10b981;">${s.valid + s.soon} valid</span>${s.soon ? `<span style="color:#f59e0b;">${s.soon} expiring</span>` : ''}<span style="color:#ef4444;">${s.exp} expired</span><span style="color:#25D366;">${s.sent} sent</span></span></div>`;
+  }
   function renderList() {
-    const tab = state.quoteTab || 'ALL';
+    const list = filteredQuotes(); const p = state.rqPanel; const nf = activeFilters();
     const all = visible();
-    const list = all.filter(q => tab === 'ALL' || (tab === 'VALID' ? validity(q).k === 'ok' : validity(q).k === 'exp'));
-    const nValid = all.filter(q => validity(q).k === 'ok').length;
-    return `<div class="stack">
+    return `<div class="stack rq-wrap">
       <div class="card row-between" style="gap:8px;flex-wrap:wrap;">
-        <div><b style="font-size:15px;">🧾 Rate Quote</b><div class="hint">${all.length} quote(s) · ${nValid} valid · default validity ${validDays()} days</div></div>
+        <div><b style="font-size:15px;">🧾 Rate Quote</b><div class="hint">${all.length} quote(s) · default validity ${validDays()} days</div></div>
         <div class="row" style="gap:6px;">
           ${isFull() ? '<button type="button" class="btn btn-ghost" data-action="rq-days-set" style="padding:6px 10px;font-size:11.5px;" title="Default valid days for new quotes">⚙ Valid days</button>' : ''}
           <button type="button" class="btn btn-primary" data-action="rq-new" style="padding:7px 12px;">＋ New Rate Quote</button>
         </div>
       </div>
       <input class="input" id="rq-search" placeholder="🔍 Search ID, sales person, purpose, tag, notes…" value="${E(state.quoteQ || '')}"/>
-      <div class="tm-tabs">
-        ${[['ALL', 'All'], ['VALID', 'Valid'], ['EXP', 'Expired']].map(([v, l]) => `<button type="button" data-action="rq-tab" data-val="${v}" class="${tab === v ? 'on' : ''}">${l}</button>`).join('')}
+      <div class="rq-sel3">
+        ${sel('sp', 'All sales persons', personItems())}
+        ${sel('st', 'Any status', [['OK', 'Valid (all)'], ['VALID', 'Valid (>3 days)'], ['SOON', 'Expiring (≤3 days)'], ['EXP', 'Expired'], ['NONE', 'No valid date']])}
+        ${sel('dept', 'All departments', uniq(all.map(q => q.department)).map(x => [x, x]))}
       </div>
-      <div class="stack-sm" id="rq-list">
-      ${list.map(q => {
-        const v = validity(q);
-        const hay = ['#' + q.no, q.no, salesName(q), salesFull(q), creatorName(q), q.segment, q.department, q.purpose, q.tag, q.notes].join(' ').toLowerCase();
-        return `<div class="card rq-card anim-card" data-action="rq-open" data-id="${E(q.id)}" data-hay="${E(hay)}" style="border-left:3px solid ${v.k === 'exp' ? '#EF4444' : '#10B981'};">
-          <div class="row-between" style="gap:8px;">
-            <span class="row" style="gap:8px;min-width:0;"><span class="rq-no">${E(q.no)}</span><span style="min-width:0;"><b style="font-size:13.5px;">${E(q.purpose || 'Rate quote')}</b><div class="hint" style="font-size:11.5px;">👤 ${E(salesName(q))} · 📅 ${E(dmyTime(q.dateTime))}${q.segment ? ' · 🏢 ' + E(q.segment) : ''}${q.department ? ' · ' + E(q.department) : ''}${(q.shares || []).length ? ' · 📤 ' + q.shares.length + ' sent' : ''}</div></span></span>
-            <span class="row" style="gap:6px;"><span class="badge ${v.c}" style="white-space:nowrap;">${E(v.t)}</span><button type="button" class="btn btn-ghost" data-action="rq-share-card" data-id="${E(q.id)}" title="Send on WhatsApp" style="padding:4px 8px;font-size:13px;">📤</button></span>
-          </div>
-          ${q.notes || q.tag ? `<div class="hint" style="font-size:11.5px;margin-top:5px;">${q.tag ? `<span class="badge badge-blue">🏷 ${E(q.tag)}</span> ` : ''}${E(q.notes || '')}</div>` : ''}
-        </div>`;
-      }).join('') || `<div class="card hint" style="text-align:center;padding:26px;">No rate quotes yet. Tap “＋ New Rate Quote”.</div>`}
+      <div class="row" style="gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost rq-tb ${p === 'filters' ? 'on' : ''}" data-action="rq-panel" data-val="filters">🔎 Filters${nf ? ` <b class="rq-cnt">${nf}</b>` : ''}</button>
+        <button type="button" class="btn btn-ghost rq-tb ${p === 'view' ? 'on' : ''}" data-action="rq-panel" data-val="view">⚙ View</button>
+        <button type="button" class="btn btn-ghost rq-tb ${p === 'report' ? 'on' : ''}" data-action="rq-panel" data-val="report">📊 Report</button>
+        <span style="flex:1;"></span>
+        <button type="button" class="btn btn-ghost rq-tb" data-action="rq-csv" title="Download the filtered list">⬇ Excel</button>
+        <button type="button" class="btn btn-ghost rq-tb" data-action="rq-print" title="Print the filtered report">🖨 Print</button>
       </div>
+      ${p === 'filters' ? filtersPanel() : p === 'view' ? viewPanel() : p === 'report' ? reportPanel(list) : ''}
+      <div id="rq-body" class="stack-sm">${countLine(list)}${body(list)}</div>
     </div>`;
+  }
+  function refreshBody() {
+    const b = document.getElementById('rq-body'); if (!b) return render();
+    const list = filteredQuotes(); b.innerHTML = countLine(list) + body(list);
+  }
+  /* export / print */
+  const csvCell = v => { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  function quotesCsv(list) {
+    const rows = [['RATE_QUOTE_ID', 'DATE_TIME', 'PURPOSE', 'SALES_PERSON', 'SALES_PERSON_NAME', 'SEGMENT', 'DEPARTMENT', 'NOTES', 'TAG', 'VALID_DATE', 'STATUS', 'WHATSAPP_SENT', 'CREATED_BY']];
+    list.forEach(q => rows.push([q.no, dmyTime(q.dateTime), q.purpose, salesName(q), salesFull(q), q.segment, q.department, q.notes, q.tag, dmy(q.validDate), ST_LBL[stKey(q)], (q.shares || []).length, creatorName(q)]));
+    return '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\n');
+  }
+  function printQuotes(list) {
+    if (window.hasPerm && !hasPerm('PRINT')) return window.requirePerm && requirePerm('PRINT');
+    const s = statsOf(list); const f = RF();
+    const info = [f.sp !== 'ALL' && 'Sales person: ' + ((userById(f.sp) || {}).username || f.sp), f.st !== 'ALL' && 'Status: ' + (ST_LBL[f.st] || 'Valid'), f.seg !== 'ALL' && 'Segment: ' + f.seg, f.dept !== 'ALL' && 'Department: ' + f.dept, (f.from || f.to) && 'Date: ' + (dmy(f.from) || '…') + ' – ' + (dmy(f.to) || '…'), state.quoteQ && 'Search: ' + state.quoteQ].filter(Boolean).join(' · ');
+    const g = (title, rows, label) => `<h3 style="margin:12px 0 4px;font-size:12.5px;">${E(title)}</h3><table><tr><th>${E(label)}</th><th>Total</th><th>Valid</th><th>Expiring</th><th>Expired</th><th>Sent</th></tr>${rows.map(x => `<tr><td>${E(x.name)}</td><td>${x.total}</td><td>${x.valid}</td><td>${x.soon}</td><td>${x.exp}</td><td>${x.sent}</td></tr>`).join('')}</table>`;
+    const html = `<div style="font-family:Arial,sans-serif;color:#111;"><h2 style="margin:0 0 4px;">TASKOO — Rate Quote Report</h2>
+      <div style="font-size:11px;color:#555;">${info ? E(info) + ' · ' : ''}Printed ${E(fmtIST(Date.now()))} IST by ${E(me().fullName)}</div>
+      <table style="margin-top:10px;"><tr><th>Total</th><th>Valid</th><th>Expiring ≤3 days</th><th>Expired</th><th>Sent on WhatsApp</th></tr><tr><td>${s.total}</td><td>${s.valid}</td><td>${s.soon}</td><td>${s.exp}</td><td>${s.sent}</td></tr></table>
+      <h3 style="margin:12px 0 4px;font-size:12.5px;">Rate quotes</h3>
+      <table><tr><th>ID</th><th>Date &amp; time</th><th>Purpose</th><th>Sales person</th><th>Segment</th><th>Department</th><th>Notes</th><th>Tag</th><th>Valid till</th><th>Status</th><th>Sent</th><th>Created by</th></tr>
+      ${list.map(q => `<tr><td>${E(q.no)}</td><td>${E(dmyTime(q.dateTime))}</td><td>${E(q.purpose || '')}</td><td>${E(salesName(q))}</td><td>${E(q.segment || '')}</td><td>${E(q.department || '')}</td><td>${E(q.notes || '')}</td><td>${E(q.tag || '')}</td><td>${E(dmy(q.validDate))}</td><td>${E(ST_LBL[stKey(q)])}</td><td>${(q.shares || []).length}</td><td>${E(creatorName(q))}</td></tr>`).join('')}</table>
+      ${g('Sales person-wise', groupRows(list, personKeys), 'Sales person')}${g('Department-wise', groupRows(list, q => q.department), 'Department')}</div>`;
+    addLog('PRINTED', 'Printed rate quote report');
+    const full = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rate Quote Report</title><style>body{padding:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #CBD5E1;padding:4px 6px;font-size:10.5px;text-align:left;vertical-align:top}th{background:#F1F5F9}</style></head><body>${html}</body></html>`;
+    if (window.AndroidBridge && AndroidBridge.print) { AndroidBridge.print(full, 'Rate Quote Report'); return; }
+    const area = document.getElementById('print-area'); if (!area) return;
+    area.innerHTML = html;
+    try { window.print(); } catch (e) { showToast('Print failed', 'error'); }
   }
 
   function renderEditor(d) {
@@ -345,12 +523,13 @@
   const _render = window.render;
   window.render = function () {
     _render();
-    if (state.screen === 'rate-quote' && state.quoteQ && !state.quoteDraft) filterList();
   };
-  function filterList() {
-    const q = lc(state.quoteQ);
-    document.querySelectorAll('#rq-list [data-hay]').forEach(c => { c.style.display = !q || c.dataset.hay.includes(q) ? '' : 'none'; });
-  }
+  /* v9.5.6: list filters / sort */
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t || !t.closest || !t.closest('.rq-wrap')) return;
+    if (t.dataset.rqf) { RF()[t.dataset.rqf] = t.value; render(); return; }
+    if (t.hasAttribute('data-rq-sort')) { setPref('rqSort', t.value); render(); }
+  }, true);
 
   /* ---------- save / delete ---------- */
   function save(keep) {
@@ -405,7 +584,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener('input', e => {
-    if (e.target.id === 'rq-search') { state.quoteQ = e.target.value; filterList(); return; }
+    if (e.target.id === 'rq-search') { state.quoteQ = e.target.value; refreshBody(); return; }
     const k = e.target.dataset && e.target.dataset.rq; const d = state.quoteDraft;
     if (!k || !d || !e.target.closest('#rq-form')) return;
     if (k === 'days') {
@@ -458,6 +637,28 @@
     const q = btn.dataset.id ? appData.quotes.find(x => x.id === btn.dataset.id) : null;
     switch (btn.dataset.action) {
       case 'rq-tab': state.quoteTab = btn.dataset.val; render(); return;
+      case 'rq-panel': state.rqPanel = state.rqPanel === btn.dataset.val ? null : btn.dataset.val; render(); return;
+      case 'rq-view': setPref('rqView', btn.dataset.val); render(); return;
+      case 'rq-asc': setPref('rqAsc', !pref('rqAsc', false)); render(); return;
+      case 'rq-st': RF().st = btn.dataset.val; render(); return;
+      case 'rq-clear': state.rqF = Object.assign({}, RF0); state.quoteQ = ''; render(); return;
+      case 'rq-range': {
+        const t = today(); const v = btn.dataset.val; const f = RF();
+        f.to = t; f.from = v === 'today' ? t : v === 'month' ? t.slice(0, 8) + '01' : addDays(t, -(Number(v) - 1));
+        render(); return;
+      }
+      case 'rq-csv': { const list = filteredQuotes(); if (!list.length) return showToast('No rate quote to export.', 'error'); window.downloadFile(`TASKOO-RateQuotes-${today()}.csv`, quotesCsv(list), 'text/csv;charset=utf-8'); addLog('EXPORTED', `Exported ${list.length} rate quote(s)`); return; }
+      case 'rq-print': printQuotes(filteredQuotes()); return;
+      case 'rq-delete-row': {
+        if (!q || !canEdit(q)) return;
+        openConfirm('Delete rate quote?', `Rate Quote #${q.no} will be deleted.`, 'Delete', () => {
+          appData.quotes = appData.quotes.filter(y => y.id !== q.id);
+          addLog('DELETED', `Deleted Rate Quote #${q.no}`);
+          closeModal(); window.saveData(); render();
+          showToast(`Rate Quote #${q.no} deleted`, 'success');
+        });
+        return;
+      }
       case 'rq-new': state.quoteDraft = newDraft(); render(); return;
       case 'rq-open': if (q && canSee(q)) { state.quoteDraft = toDraft(q); render(); } return;
       case 'rq-save': save(); return;

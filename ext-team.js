@@ -616,6 +616,12 @@
       const r = String(AndroidBridge.shareFiles(JSON.stringify(payload)) || '');
       if (/^ERROR/.test(r)) { showToast('Share failed: ' + r.slice(6), 'error'); return false; }
       how = /whatsapp/.test(r) ? 'WhatsApp' : 'share menu';
+    } else if (window.electronAPI && window.electronAPI.shareFilesToWhatsApp) {
+      // v9.5.6 desktop app: files go to the clipboard as files → Ctrl+V in the WhatsApp chat attaches photo / PDF
+      const r = await window.electronAPI.shareFilesToWhatsApp({ url: waUrl(num, text), files: files.map(f => ({ name: f.name, base64: f.base64 })) });
+      if (!r || !r.ok) { showToast('Could not prepare the files: ' + ((r && r.error) || 'unknown error'), 'error'); return false; }
+      how = r.copied ? 'clipboard (Ctrl+V)' : 'folder';
+      pasteNote(r.count, r.copied);
     } else {
       const fobjs = files.map(f => new File([b64ToBlob(f.base64, f.mime)], f.name, { type: f.mime || 'application/octet-stream' }));
       if (navigator.canShare && navigator.canShare({ files: fobjs })) {
@@ -633,6 +639,22 @@
     addLog('WHATSAPP', `${t.TASK_} shared ${files.length} file(s) on WhatsApp`);
     saveData();
   }
+  /** v9.5.6: tell the user how to attach the files in WhatsApp Desktop / Web */
+  function pasteNote(n, copied) {
+    const msg = copied
+      ? `📎 <b>${n} file${n === 1 ? '' : 's'} copied.</b> WhatsApp opens now — in the chat press <b>Ctrl + V</b>, the photo / PDF gets attached, then press <b>Send</b>.`
+      : `📎 <b>${n} file${n === 1 ? '' : 's'} saved.</b> A folder opened — drag the files into the WhatsApp chat.`;
+    showToast(copied ? 'Files copied — press Ctrl+V in the WhatsApp chat' : 'Files saved — drag them into WhatsApp', 'success');
+    setTimeout(() => {
+      const box = document.querySelector('[data-wa-modal]'); if (!box) return;
+      const old = box.querySelector('.wa-paste-note'); if (old) old.remove();
+      box.insertAdjacentHTML('afterbegin', `<div class="wa-paste-note" style="border:1px solid #25D366;background:rgba(37,211,102,.1);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">${msg}</span><button type="button" class="btn btn-ghost" data-action="wa-show-files" style="padding:3px 8px;font-size:11px;white-space:nowrap;">📂 Show files</button></div>`);
+    }, 120);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-action="wa-show-files"]'); if (!b) return;
+    stopEv(e); if (window.electronAPI && window.electronAPI.showSharedFiles) window.electronAPI.showSharedFiles();
+  }, true);
   function rebuildWa(t) {
     const box = document.querySelector('[data-wa-modal]'); if (!box) return;
     const ta = document.getElementById('wa-text');
