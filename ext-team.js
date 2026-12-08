@@ -290,7 +290,7 @@
     if (segLimit.length) myGrps = myGrps.filter(x => segLimit.includes(x));
     const users = g === 'ALL' ? appData.users.filter(u => !u.disabled && (isFullAccess(uMe) || memberGroups(u).some(x => myGrps.includes(x)))) : membersOf(g);
     const teams = g === 'ALL' ? myGrps : [g];
-    const opt = (n, sub, team) => `<label class="ma-opt ${chosen.includes(n) ? 'on' : ''}"><input type="checkbox" data-ma value="${E(n)}" ${chosen.includes(n) ? 'checked' : ''}/><span class="ma-av ${team ? 'team' : ''}">${team ? '👥' : E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="ma-nm">${E(n)}<small>${E(sub)}</small></span><span class="ma-ck">✓</span></label>`;
+    const opt = (n, sub, team) => `<label class="ma-opt ${chosen.includes(n) ? 'on' : ''}"><input type="checkbox" data-ma value="${E(n)}" ${chosen.includes(n) ? 'checked' : ''}/><span class="ma-av ${team ? 'team' : ''}">${team ? '👥' : E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="ma-nm">${E(n)}${team ? `<small>${E(sub)}</small>` : ''}</span><span class="ma-ck">✓</span></label>`;
     void teams; // v9.3.0: no "whole team" rows — people only (an old "X Team" pick still shows below so it can be removed)
     const rows = []
       .concat(users.filter(u => !q || (u.fullName + ' ' + roleName(u)).toLowerCase().includes(q)).map(u => opt(u.fullName, roleName(u) + ' · ' + (memberGroups(u).join(', ') || '-'), false)));

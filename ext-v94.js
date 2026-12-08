@@ -516,6 +516,15 @@
   // leaving My Settings resets it to the menu
   let lastScreen = state.screen;
 
+  /* v9.4.1: new task → Due date defaults to today + 2 days (user can change it) */
+  let dueFormSeen = false;
+  function defaultDue() {
+    if (state.screen !== 'add-task') { dueFormSeen = false; return; }
+    const f = document.getElementById('add-task-page-form'); if (!f) return;
+    const d = f.querySelector('input[name="TIMELINE"]'); if (!d || d.disabled) return;
+    if (dueFormSeen) return; dueFormSeen = true;
+    if (!d.value || d.value === istYmd(Date.now())) { d.value = istYmd(Date.now() + 2 * 86400000); d.dispatchEvent(new Event('input', { bubbles: true })); d.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
   /* ---------- render hooks ---------- */
   const _active = window.renderActiveScreen;
   window.renderActiveScreen = function () {
@@ -528,7 +537,7 @@
   window.render = function () {
     if (state.screen !== lastScreen) { if (lastScreen === 'my-settings') state.mySec = ''; if (lastScreen === 'tasks') { state.selMode = false; state.selIds = []; } lastScreen = state.screen; }
     const r = _render.apply(this, arguments);
-    try { decorateList(); decorateUserPage(); } catch (e) {}
+    try { decorateList(); decorateUserPage(); defaultDue(); } catch (e) {}
     return r;
   };
 })();

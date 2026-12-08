@@ -1,0 +1,15 @@
+--- ext-mom.js	2026-12-07 20:55:40.948043900 +0530
++++ ext-mom.js	2026-12-08 11:30:25.592144000 +0530
+@@ -10,7 +10,11 @@
+   appData.mom = appData.mom || [];
+ 
+   const STATUSES = ['PENDING', 'IN PROGRESS', 'DONE', 'CANCEL'];
+-  const TYPES = ['DISCUSS', 'ACTION', 'DECISION', 'FOLLOWUP', 'INFO'];
++  const OLD_TYPES = ['DISCUSS', 'ACTION', 'DECISION', 'FOLLOWUP', 'INFO'];
++  /** v9.4.1: point types = the task form's Type options (TASK, DISCUSSION, IDEA…) */
++  function TYPES_() { const pf = getPrimaryForm && getPrimaryForm(); const f = pf && pf.fields.find(x => x.key === 'TYPE'); const o = String((f && f.options) || '').split(',').map(x => x.trim()).filter(Boolean); return o.length ? o : OLD_TYPES; }
++  const isTaskType = t => /^task$/i.test(String(t || '').trim());
++  const plus2 = () => istYmd(Date.now() + 2 * 86400000);
+   const DEFAULT_COMPANY = 'Ambika Overseas Pvt. Ltd.';
+ 
+   ICONS.mom = '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M8 11h8M8 15h5"/></svg>';

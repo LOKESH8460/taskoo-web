@@ -108,6 +108,15 @@
   .mom-tbl .x{background:none;border:0;color:var(--text-muted);cursor:pointer;font-size:14px;padding:6px}
   .mom-tbl .x:hover{color:var(--red,#ef4444)}
   .mom-addrow{width:100%;justify-content:center;border-style:dashed !important}
+  .mom-dd{position:relative}
+  .mom-dd>summary{list-style:none;cursor:pointer;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:8px 30px 8px 10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mom-dd>summary::-webkit-details-marker{display:none}
+  .mom-dd>summary::after{content:'▾';position:absolute;right:11px;top:8px;color:var(--text-muted)}
+  .mom-dd[open]>summary{border-color:var(--accent)}
+  .mom-dd .dd-panel{margin-top:4px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);max-height:240px;overflow:auto;padding:4px}
+  .mom-dd .dd-panel label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12.5px;cursor:pointer}
+  .mom-dd .dd-panel label:hover{background:var(--bg-input)}
+  .mom-dd .dd-panel input{margin:0;width:16px;height:16px}
   `;
   document.head.appendChild(css);
 
@@ -122,7 +131,7 @@
         <tr><td class="k2">Closing Time :</td><td class="v2">${E(hms(m.close))}</td></tr>
         <tr><td class="k" rowspan="2">Atten Person:</td><td rowspan="2">${E((m.attendees || []).join(', '))}</td><td class="k2">Duration :</td><td class="v2">${E(duration(m.start, m.close))}</td></tr>
         <tr><td class="k2">Segment :</td><td class="v2">${E(m.segment || '')}</td></tr>
-        <tr><td class="k">Lead By:</td><td>${E(m.leadBy || '')}</td><td class="k2">PR :</td><td class="v2">${E(dmyTime(m.pr))}</td></tr>
+        <tr><td class="k">Lead By:</td><td>${E(m.leadBy || '')}</td><td class="k2">Department :</td><td class="v2">${E(m.department || '')}</td></tr>
         <tr><td class="k" rowspan="2">Agenda :</td><td rowspan="2">${E(m.agenda || '')}</td><td class="k2">Status :</td><td class="v2">${E(m.status || '')}</td></tr>
         <tr><td class="dept" colspan="2">${E(m.department ? m.department + ' DEPARTMENT' : '')}</td></tr>
       </table>
@@ -186,7 +195,7 @@
     d.points = d.points || [];
     return d;
   }
-  function newPoint() { const n = nowParts(); return { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: `${n.ymd}T${n.hms}`, topic: '', discuss: '', concern: '', type: 'DISCUSS', timeline: '', taskId: '' }; }
+  function newPoint() { const n = nowParts(); const T = TYPES_(); return { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: `${n.ymd}T${n.hms}`, topic: '', discuss: '', concern: '', type: T.find(x => /discuss/i.test(x)) || T[0], timeline: plus2(), taskId: '' }; }
   function collect(d) {
     const out = Object.assign({}, d);
     ['regarding', 'attendees'].forEach(k => {
@@ -235,7 +244,7 @@
 
   function renderView(m) {
     const ed = canEdit(m);
-    const open = (m.points || []).filter(p => p.concern && !p.taskId).length;
+    const open = (m.points || []).filter(p => p.concern && !p.taskId && isTaskType(p.type)).length;
     const wa = 'https://wa.me/?text=' + encodeURIComponent(waText(m));
     return `<div class="stack">
       <div class="card stack-sm">
@@ -248,7 +257,7 @@
           <button type="button" class="btn btn-ghost" data-action="mom-print" data-id="${E(m.id)}">🖨 Print</button>
           <a class="btn btn-wa" href="${E(wa)}" target="_blank" rel="noopener" data-mom-wa="${E(m.id)}" style="text-decoration:none;justify-content:center;">💬 WhatsApp</a>
           <button type="button" class="btn btn-ghost" data-action="mom-download" data-id="${E(m.id)}">⬇ Download</button>
-          ${ed && open ? `<button type="button" class="btn btn-ghost" data-action="mom-tasks-all" data-id="${E(m.id)}" style="grid-column:1/-1;">✅ Create tasks for ${open} point(s) with concern person</button>` : ''}
+          ${ed && open ? `<button type="button" class="btn btn-ghost" data-action="mom-tasks-all" data-id="${E(m.id)}" style="grid-column:1/-1;">✅ Create tasks for ${open} TASK point(s)</button>` : ''}
           ${canDelete(m) ? `<button type="button" class="btn btn-danger" data-action="mom-delete" data-id="${E(m.id)}" style="grid-column:1/-1;">🗑 Delete MoM</button>` : ''}
         </div>
       </div>
@@ -261,6 +270,26 @@
     </div>`;
   }
 
+  function peopleFor(d) {
+    const seg = d.segment, dep = d.department;
+    return appData.users.filter(u => !u.disabled && u.role !== 'Developer').filter(u => {
+      if (seg && window.taskooSegments) { const us = taskooSegments.userSegments(u); const ug = window.memberGroups ? memberGroups(u) : [u.group]; const sg = taskooSegments.groupsOf(seg); if (!us.includes(seg) && !ug.some(g => sg.includes(g))) return false; }
+      if (dep) { const ug = window.memberGroups ? memberGroups(u) : [u.group]; if (!ug.includes(dep)) return false; }
+      return true;
+    }).map(u => u.fullName);
+  }
+  function deptOptions(d) {
+    const all = window.allGroups ? allGroups() : [];
+    const gs = d.segment && window.taskooSegments ? taskooSegments.groupsOf(d.segment) : [];
+    return gs.length ? gs : all;
+  }
+  function ddHtml(kind, d, label) {
+    const sel = d[kind] || []; const selL = new Set(sel.map(lc));
+    const names = [...new Set(peopleFor(d).concat(sel))];
+    const sum = sel.length ? `${sel.length} · ${sel.join(', ')}` : 'Select…';
+    return `<div><label class="label">${label}</label><details class="mom-dd"><summary>${E(sum)}</summary><div class="dd-panel">${names.map(n => `<label><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${selL.has(lc(n)) ? 'checked' : ''}/>${E(n)}</label>`).join('') || '<div class="hint" style="padding:8px;">No user in this segment / department</div>'}</div></details>
+      <input class="input" data-mf="${kind}Other" value="${E(d[kind + 'Other'] || '')}" placeholder="+ Other names (comma separated)" style="margin-top:4px;padding:5px 8px;font-size:11.5px;"/></div>`;
+  }
   function chipsHtml(kind, d) {
     const sel = new Set((d[kind] || []).map(lc));
     return `<div class="mom-chips">${activeUsers().map(n => `<label><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${sel.has(lc(n)) ? 'checked' : ''}/>${E(n)}</label>`).join('') || '<span class="hint">No users</span>'}</div>
@@ -268,24 +297,23 @@
   }
   function pointRow(p, i) {
     const t = p.taskId && appData.tasks.find(x => x.TASK_ID === p.taskId);
-    const tm = (String(p.at || '').split('T')[1] || '').slice(0, 5);
     return `<tr data-mpt="${i}">
       <td class="sr">${i + 1}</td>
-      <td style="width:96px;"><input type="time" data-mp="${i}" data-mk="atTime" value="${E(tm)}"/></td>
+      <td style="width:190px;"><input type="datetime-local" step="1" data-mp="${i}" data-mk="at" value="${E(String(p.at || '').slice(0, 19))}"/></td>
       <td style="width:120px;"><input list="mom-topics" data-mp="${i}" data-mk="topic" value="${E(p.topic || '')}" placeholder="Topic"/></td>
       <td><textarea rows="1" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea>${t ? `<span class="badge badge-blue" style="margin:2px 6px;">✅ ${E(t.TASK_)}</span>` : ''}</td>
       <td style="width:120px;"><input list="mom-people" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who"/></td>
-      <td style="width:100px;"><select data-mp="${i}" data-mk="type">${TYPES.map(x => `<option ${p.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+      <td style="width:100px;"><select data-mp="${i}" data-mk="type">${[...new Set(TYPES_().concat(p.type ? [p.type] : []))].map(x => `<option ${p.type === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>${isTaskType(p.type) && !t ? `<button type="button" class="btn btn-primary" data-action="mom-pt-task" data-idx="${i}" style="padding:3px 7px;font-size:10.5px;margin-top:3px;width:100%;justify-content:center;">⚡ Create task</button>` : ''}</td>
       <td style="width:128px;"><input type="date" data-mp="${i}" data-mk="timeline" value="${E(p.timeline || '')}"/></td>
       <td style="width:30px;"><button type="button" class="x" data-action="mom-del-point" data-idx="${i}" title="Remove point ${i + 1}">✕</button></td>
     </tr>`;
   }
   function renderEditor(d) {
-    const topics = [...new Set(appData.mom.flatMap(m => (m.points || []).map(p => p.topic)).filter(Boolean))].slice(0, 60);
+    const topics = [...new Set((S().momTopics || []).concat(appData.mom.flatMap(m => (m.points || []).map(p => p.topic))).filter(Boolean))].slice(0, 120);
     const depts = [...new Set(appData.mom.map(m => m.department).filter(Boolean).concat(window.allGroups ? window.allGroups() : []))];
     const pts = d.points || [];
     const dur = duration(d.start, d.close);
-    const extra = [d.segment, d.department, d.leadBy && 'Lead: ' + d.leadBy, d.status].filter(Boolean).join(' · ');
+    const extra = [d.leadBy && 'Lead: ' + d.leadBy, d.status].filter(Boolean).join(' · ');
     return `<form id="mom-form" class="stack mom-min" data-mom-form autocomplete="off">
       <div class="card row-between" style="gap:6px;padding:8px 10px;">
         <button type="button" class="btn btn-ghost" data-action="mom-cancel" style="padding:5px 10px;font-size:12px;">‹ Cancel</button>
@@ -300,20 +328,19 @@
           <div class="row" style="gap:3px;flex:1 1 150px;"><input type="time" step="1" class="input" data-mf="close" value="${E(d.close || '')}" title="Closing time"/><button type="button" class="btn btn-ghost" data-action="mom-now" data-k="close" style="padding:5px 8px;font-size:11px;" title="End now">⏹</button></div>
           <span class="hint" id="mom-dur" style="white-space:nowrap;">${dur ? '⏱ ' + E(dur) : ''}</span>
         </div>
-        <details ${d.segment || d.department || d.pr ? 'open' : ''}>
+        <div class="grid-2" style="gap:6px;">
+          <div><label class="label">Segment</label><select class="select" data-mf="segment"><option value="">— All —</option>${segOptions().map(s => `<option ${d.segment === s ? 'selected' : ''}>${E(s)}</option>`).join('')}</select></div>
+          <div><label class="label">Department</label><select class="select" data-mf="department"><option value="">— All —</option>${[...new Set(deptOptions(d).concat(d.department ? [d.department] : []))].map(g => `<option ${d.department === g ? 'selected' : ''}>${E(g)}</option>`).join('')}</select></div>
+          ${ddHtml('attendees', d, '👥 Attended')}
+          ${ddHtml('regarding', d, '🎯 Regarding')}
+        </div>
+        <details>
           <summary>⚙ More details${extra ? ' — ' + E(extra) : ''} ▾</summary>
           <div class="grid-2" style="gap:6px;margin-top:6px;">
-            <div><label class="label">Segment</label><select class="select" data-mf="segment"><option value="">—</option>${segOptions().map(s => `<option ${d.segment === s ? 'selected' : ''}>${E(s)}</option>`).join('')}</select></div>
-            <div><label class="label">Department</label><input class="input" list="mom-depts" data-mf="department" value="${E(d.department || '')}"/></div>
             <div><label class="label">Lead by</label><input class="input" list="mom-people" data-mf="leadBy" value="${E(d.leadBy || '')}"/></div>
             <div><label class="label">Status</label><select class="select" data-mf="status">${STATUSES.map(s => `<option ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-            <div class="col-span-full"><label class="label">PR (next review)</label><input type="datetime-local" step="1" class="input" data-mf="pr" value="${E(d.pr || '')}"/></div>
           </div>
         </details>
-      </div>
-      <div class="card stack-sm">
-        <b style="font-size:12.5px;">👥 Attended</b>${chipsHtml('attendees', d)}
-        <b style="font-size:12.5px;margin-top:4px;">🎯 Regarding</b>${chipsHtml('regarding', d)}
       </div>
       <div class="card stack-sm">
         <div class="row-between"><b style="font-size:13px;">💬 Points (${pts.length})</b><span class="hint">Enter = next point</span></div>
@@ -367,11 +394,11 @@
       TASK: title.length > 140 ? title.slice(0, 137) + '…' : title,
       CREATE_BY: u.fullName,
       ASSIGN_TO: p.concern,
-      GROUP: (cu && cu.group && cu.group !== 'ALL' ? cu.group : (u.group === 'ALL' ? 'AMBIKA' : u.group)),
+      GROUP: (m.department && (!window.allGroups || allGroups().includes(m.department))) ? m.department : (cu && cu.group && cu.group !== 'ALL' ? cu.group : (u.group === 'ALL' ? ((window.allGroups && allGroups()[0]) || '') : u.group)),
       SEGMENT: m.segment || '',
-      TYPE: typeOpts.includes('FOLLOWUP') ? 'FOLLOWUP' : (typeOpts[0] || ''),
+      TYPE: typeOpts.find(x => isTaskType(x)) || (typeOpts.includes('FOLLOWUP') ? 'FOLLOWUP' : (typeOpts[0] || '')),
       STATUS: 'Pending',
-      TIMELINE: p.timeline || '',
+      TIMELINE: p.timeline || plus2(),
       NOTE: `From ${m.code} · ${m.agenda || ''}${p.discuss ? '\n' + p.discuss : ''}`,
       createdAt: Date.now(),
       _createdNote: 'Created from MoM ' + m.code
@@ -403,6 +430,12 @@
   function onEdit(e) {
     if (!state.momDraft || !e.target.closest || !e.target.closest('[data-mom-form]')) return;
     syncDraftFromDom();
+    if (e.type === 'change' && (e.target.dataset.mf === 'segment' || e.target.dataset.mf === 'department')) {
+      const d = state.momDraft;
+      if (e.target.dataset.mf === 'segment' && d.department && !deptOptions(d).includes(d.department)) d.department = '';
+      render(); return;
+    }
+    if (e.type === 'change' && e.target.dataset.mchip) { const det = e.target.closest('details'); const sm = det && det.querySelector('summary'); const k = e.target.dataset.mchip; if (sm) { const v = state.momDraft[k] || []; sm.textContent = v.length ? v.length + ' · ' + v.join(', ') : 'Select…'; } }
     if (e.target.dataset.mf === 'start' || e.target.dataset.mf === 'close') { const o = document.getElementById('mom-dur'); if (o) { const v = duration(state.momDraft.start, state.momDraft.close); o.textContent = v ? '⏱ ' + v : ''; } }
   }
   document.addEventListener('input', onEdit, true);
@@ -451,10 +484,20 @@
         setTimeout(() => { const all = document.querySelectorAll('[data-mpt]'); const last = all[all.length - 1]; if (last) { last.scrollIntoView({ block: 'center' }); const ta = last.querySelector('[data-mk="topic"]'); if (ta) ta.focus(); } }, 30);
         return;
       }
+      case 'mom-pt-task': {
+        syncDraftFromDom(); const i = +btn.dataset.idx; const p = state.momDraft.points[i];
+        if (!p) return;
+        if (!String(p.concern || '').trim()) { showToast('Point ' + (i + 1) + ': enter the Concern person first.', 'error'); const el = document.querySelector(`[data-mp="${i}"][data-mk="concern"]`); if (el) el.focus(); return; }
+        if (!requirePerm('ADD')) return;
+        const pid = p.id; const saved = saveDraft(true); if (!saved) return;
+        const idx = saved.points.findIndex(x => x.id === pid);
+        if (idx >= 0) { createTasks(saved, [idx]); state.momDraft = toDraft(saved); render(); }
+        return;
+      }
       case 'mom-del-point': syncDraftFromDom(); state.momDraft.points.splice(+btn.dataset.idx, 1); render(); return;
       case 'mom-print': if (m) printMom(m); return;
       case 'mom-download': if (m) { downloadFile(`${m.code}-${m.date || istYmd(Date.now())}.html`, fullDocHtml(m), 'text/html'); if (window.queueTextUpload && hasPerm('PRINT')) window.queueTextUpload('Print Slips & Reports', `${m.code}-${m.date || ''}.html`, fullDocHtml(m), 'text/html'); } return;
-      case 'mom-tasks-all': if (m && canEdit(m)) { const idxs = m.points.map((p, i) => (p.concern && !p.taskId ? i : -1)).filter(i => i >= 0); openConfirm('Create tasks', `Create ${idxs.length} task(s) — one for each point with a concern person? Time line becomes the task due date.`, 'Create tasks', () => { closeModal(); createTasks(m, idxs); }); } return;
+      case 'mom-tasks-all': if (m && canEdit(m)) { const idxs = m.points.map((p, i) => (p.concern && !p.taskId && isTaskType(p.type) ? i : -1)).filter(i => i >= 0); openConfirm('Create tasks', `Create ${idxs.length} task(s) — one for each TASK point with a concern person? Time line becomes the task due date.`, 'Create tasks', () => { closeModal(); createTasks(m, idxs); }); } return;
       case 'mom-delete': if (m && canDelete(m)) openConfirm('Delete MoM', `Delete ${m.code} (${m.agenda || ''})? Tasks already created stay.`, 'Delete', () => {
         appData.mom = appData.mom.filter(x => x.id !== m.id); state.momView = null;
         addLog('DELETED', `Deleted MoM ${m.code}`); window.saveData(); closeModal(); render(); showToast('MoM deleted', 'success');
@@ -465,20 +508,28 @@
 
   document.addEventListener('submit', e => {
     const f = e.target;
+    if (f.id === 'mom-topics-form') {
+      stopEv(e); if (!isFull()) return;
+      const list = [...new Set(String(new FormData(f).get('topics') || '').split(/\n|,/).map(x => x.trim().toUpperCase()).filter(Boolean))].slice(0, 200);
+      S().momTopics = list; addLog('SETTINGS', `MoM topics: ${list.length}`); window.saveData(); showToast(`✓ ${list.length} MoM topic(s) saved`, 'success'); render(); return;
+    }
     if (f.id === 'mom-company-form') {
       stopEv(e); const v = String(new FormData(f).get('name') || '').trim(); if (!v) return;
       S().momCompany = v; addLog('SETTINGS', 'MoM company name: ' + v); window.saveData(); closeModal(); render(); return;
     }
     if (f.id !== 'mom-form' || !state.momDraft) return;
     stopEv(e);
+    saveDraft();
+  }, true);
+  function saveDraft(keepEditing) {
     syncDraftFromDom();
     const d = collect(state.momDraft);
-    if (!d.date) return showToast('Select the meeting date.', 'error');
-    if (!d.agenda) return showToast('Enter the agenda.', 'error');
+    if (!d.date) { showToast('Select the meeting date.', 'error'); return null; }
+    if (!d.agenda) { showToast('Enter the agenda.', 'error'); return null; }
     const now = Date.now(); const u = me();
     let m = d.id && appData.mom.find(x => x.id === d.id);
     if (m) {
-      if (!canEdit(m)) return showToast('Only the creator, lead or Admin can edit this MoM.', 'error');
+      if (!canEdit(m)) { showToast('Only the creator, lead or Admin can edit this MoM.', 'error'); return null; }
       Object.assign(m, d, { id: m.id, code: m.code, createdBy: m.createdBy, createdAt: m.createdAt, updatedAt: now, updatedBy: u.fullName });
       addLog('EDITED', `Updated MoM ${m.code}`);
     } else {
@@ -488,11 +539,23 @@
       appData.mom.unshift(m);
       addLog('ADDED', `Added MoM ${m.code} (${m.agenda})`);
     }
-    state.momDraft = null; state.momView = m.id;
+    state.momDraft = keepEditing ? toDraft(m) : null; state.momView = m.id;
     window.saveData();
     render();
-    showToast(`✅ ${m.code} saved`, 'success');
-  }, true);
+    if (!keepEditing) showToast(`✅ ${m.code} saved`, 'success');
+    return m;
+  }
 
+  const _settingsPage = window.renderPageSettings;
+  if (_settingsPage) window.renderPageSettings = function () {
+    const h = _settingsPage.apply(this, arguments);
+    if (!isFull()) return h;
+    const card = `<form id="mom-topics-form" class="card stack-sm"><div class="row-between"><strong style="font-size:12px;">📝 MoM topic list</strong><span class="hint">${(S().momTopics || []).length} topics</span></div>
+      <div class="hint">One topic per line. Shown as the Topic list in MoM points (users can still type a new one).</div>
+      <textarea name="topics" class="textarea" rows="5" placeholder="MILL PENDING&#10;DISPATCH&#10;PAYMENT">${E((S().momTopics || []).join('\n'))}</textarea>
+      <div class="row" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">✓ Save topics</button></div></form>`;
+    const k = h.lastIndexOf('</div>');
+    return k > 0 ? h.slice(0, k) + card + h.slice(k) : h + card;
+  };
   window.taskooMom = { docHtml, fullDocHtml, waText, duration };
 })();
