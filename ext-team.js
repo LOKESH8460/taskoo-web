@@ -20,6 +20,11 @@
     'WT-done': '✅ *{task_id} completed*\n{task}\nRemark: {remark}\n— {me}'
   };
   const PLACEHOLDERS = [['task_id', 'Task no.'], ['task', 'Task'], ['status', 'Status'], ['priority', 'Priority'], ['due', 'Due date & time'], ['due_in', 'Time left / overdue'], ['assignee', 'Assigned to'], ['group', 'Group'], ['created_by', 'Created by'], ['note', 'Note'], ['remark', 'Completion remark'], ['deadline_reason', 'Deadline reason'], ['me', 'Your name'], ['date', "Today's date"], ['files', 'File names + links (ticked files)'], ['files_count', 'Number of files'], ['drive_link', 'Google Drive link field']];
+  /* v9.5.9: task details (dates, progress, counts) — filled from the task itself */
+  const DETAIL_PH = [['created', 'Created date & time'], ['created_date', 'Created date'], ['created_time', 'Created time'], ['assigned_at', 'Assigned date & time'],
+    ['started', 'Started date & time'], ['completed', 'Completed date & time'], ['updated', 'Last updated'], ['due_date', 'Due date'], ['due_time', 'Due time'],
+    ['progress', 'Progress %'], ['review', 'Review status'], ['approval', 'Approval status'], ['approver', 'Approver'], ['reminders', 'Reminders sent'],
+    ['revised', 'Deadline revised (times)'], ['subtasks', 'Sub-tasks done / total'], ['overdue', 'Overdue (YES)'], ['last_activity', 'Last activity'], ['time', 'Time now']];
 
   // settings defaults (set only when missing so synced values win)
   if (!Array.isArray(S().roles)) S().roles = [];
@@ -424,6 +429,18 @@
       files: fl.length ? '\n' + fl.map(a => '• ' + nameOf(a) + (linkOf(a) ? '\n  ' + linkOf(a) : ' (uploading…)')).join(fl.length > 1 ? '\n\n\n' : '\n') : '',
       files_count: fl.length ? String(fl.length) : '', drive_link: (window.drivePreviewUrl && window.drivePreviewUrl(t.ATT_GOOGLE_LINK)) || safeUrl(t.ATT_GOOGLE_LINK) || ''
     };
+    // v9.5.9: task details
+    const dt = ms => (ms ? fmtIST(ms) : ''); const part = (ms, i) => (ms ? String(fmtIST(ms)).split(' · ')[i] || '' : '');
+    const dueMsV = taskDueMs(t); const subs = (appData.subtasks || []).filter(x => x.taskId === t.TASK_ID); const la = window.lastActivity && lastActivity(t);
+    Object.assign(v, {
+      date: fmtIST(Date.now()).split(' · ')[0], time: fmtIST(Date.now()).split(' · ')[1] || '',
+      created: dt(t.createdAt), created_date: part(t.createdAt, 0), created_time: part(t.createdAt, 1), assigned_at: dt(t.assignedAt),
+      started: dt(t.startedAt), completed: t.STATUS === 'Completed' ? dt(t.completedAt) : '', updated: dt(t.updatedAt),
+      due_date: part(dueMsV, 0), due_time: part(dueMsV, 1), progress: t.PROGRESS === undefined || t.PROGRESS === '' ? '' : t.PROGRESS + '%',
+      review: t.REVIEW_STATUS || '', approval: t.APPROVAL_STATUS || '', approver: t.APPROVER || '', reminders: Number(t.reminderCount || 0) ? String(t.reminderCount) : '',
+      revised: window.revisedCount && revisedCount(t) ? String(revisedCount(t)) : '', subtasks: subs.length ? `${subs.filter(x => x.done).length}/${subs.length}` : '',
+      overdue: window.isOverdue && isOverdue(t) ? 'YES' : '', last_activity: la ? `${fmtIST(la.at)} · ${la.text}` : ''
+    });
     const val = k => {
       let x = v[k] !== undefined ? v[k] : t[k] !== undefined ? t[k] : t[String(k).toUpperCase()];
       if (x === undefined || x === null) return '';
@@ -723,6 +740,8 @@
         <div class="row-between"><div><b>💬 WhatsApp message templates</b><div class="hint">Used by the WhatsApp button on every task. Fields in { } are filled in automatically.</div></div>
         ${can ? '<button class="btn btn-primary" data-action="wa-tpl-add" style="padding:5px 10px;font-size:11px;">＋ Template</button>' : ''}</div>
         <div class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<code title="${E(l)}" data-wa-ph="${E(k)}">{${k}}</code>`).join('')}</div>
+        <div class="label" style="margin:4px 0 0;">🕒 Task details</div>
+        <div class="ph-chips">${DETAIL_PH.map(([k, l]) => `<code class="ph-ff" title="${E(l)}" data-wa-ph="${E(k)}">{${k}} <span>${E(l)}</span></code>`).join('')}</div>
         <div class="label" style="margin:4px 0 0;">📝 Task form fields <span class="hint" style="font-weight:400;">(${formFieldsWa().length} · a field you add to the form shows here too)</span></div>
         <div class="ph-chips">${formFieldsWa().map(f => `<code class="ph-ff" title="${E(f.label || f.key)}" data-wa-ph="${E(f.key)}">{${E(f.key)}} <span>${E(f.label || f.key)}</span></code>`).join('') || '<span class="hint">No form fields</span>'}</div>
         <div class="hint">Tap a field to put it in the template you are editing. A line is left out when all its fields are empty.</div>
