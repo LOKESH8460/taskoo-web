@@ -98,7 +98,9 @@
   .wa-file input{width:17px;height:17px;accent-color:#25D366;flex-shrink:0}
   .wa-fi{font-size:18px;flex-shrink:0}
   .btn-wa2[disabled]{opacity:.5}
-  .ph-chips code{font-size:10.5px;padding:2px 6px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border)}
+  .ph-chips code{font-size:10.5px;padding:2px 6px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border);cursor:pointer}
+  .ph-chips code:hover{border-color:#25D366}
+  .ph-chips code.ph-ff span{font-family:inherit;color:var(--text-muted);margin-left:3px}
   `;
   document.head.appendChild(css);
 
@@ -410,6 +412,8 @@
     const sel = state.waFiles && state.waFiles.task === t.TASK_ID ? state.waFiles.ids : all.map(a => a.id);
     return all.filter(a => sel.includes(a.id));
   }
+  /** v9.5.8: every field of the task form (fields added later show up by themselves) */
+  function formFieldsWa() { const pf = window.getPrimaryForm && getPrimaryForm(); return ((pf && pf.fields) || []).filter(f => f && f.key); }
   function fillTemplate(text, t) {
     const last = appData.timelineHistory.find(h => h.taskId === t.TASK_ID);
     const fl = chosenFiles(t);
@@ -420,7 +424,15 @@
       files: fl.length ? '\n' + fl.map(a => '• ' + nameOf(a) + (linkOf(a) ? '\n  ' + linkOf(a) : ' (uploading…)')).join(fl.length > 1 ? '\n\n\n' : '\n') : '',
       files_count: fl.length ? String(fl.length) : '', drive_link: (window.drivePreviewUrl && window.drivePreviewUrl(t.ATT_GOOGLE_LINK)) || safeUrl(t.ATT_GOOGLE_LINK) || ''
     };
-    const val = k => { const x = v[k] !== undefined ? v[k] : t[k] !== undefined ? t[k] : t[String(k).toUpperCase()]; return x === undefined || x === null ? '' : k === 'files' ? String(x).replace(/\s+$/, '') : String(x).trim(); };
+    const val = k => {
+      let x = v[k] !== undefined ? v[k] : t[k] !== undefined ? t[k] : t[String(k).toUpperCase()];
+      if (x === undefined || x === null) return '';
+      if (Array.isArray(x)) x = x.join(', ');
+      // v9.5.8: form fields — dates as dd/mm/yyyy
+      const ff = formFieldsWa().find(f => f.key === k || f.key === String(k).toUpperCase());
+      if (ff && ff.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(x))) { const d = String(x); x = d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4); }
+      return k === 'files' ? String(x).replace(/\s+$/, '') : String(x).trim();
+    };
     const outStr = String(text || '').split('\n').map(line => {
       const keys = []; const out = line.replace(/\{([A-Za-z0-9_]+)\}/g, (m, k) => { keys.push(k); return val(k); });
       return keys.length && keys.every(k => !val(k)) ? null : out; // drop a line whose fields are all empty
@@ -690,14 +702,30 @@
     saveData();
   }, true);
 
+  /* v9.5.8: tap a {field} chip → inserted into the last template text box used */
+  let lastTplBox = null;
+  document.addEventListener('focusin', e => { if (e.target && e.target.matches && e.target.matches('textarea[data-wa-tpl-field="text"]')) lastTplBox = e.target; });
+  document.addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('[data-wa-ph]'); if (!c) return;
+    const ta = lastTplBox && document.body.contains(lastTplBox) ? lastTplBox : document.querySelector('textarea[data-wa-tpl-field="text"]:not([disabled])');
+    const ph = '{' + c.dataset.waPh + '}';
+    if (!ta || ta.disabled) { copyTextSafe(ph); showToast(ph + ' copied', 'success'); return; }
+    stopEv(e);
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, a) + ph + ta.value.slice(b);
+    ta.focus(); ta.setSelectionRange(a + ph.length, a + ph.length);
+    ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new Event('change', { bubbles: true }));
+  }, true);
   function waTab(can) {
     const L = S().waTemplates;
     const dis = can ? '' : 'disabled';
     return `<div class="card stack-sm">
         <div class="row-between"><div><b>💬 WhatsApp message templates</b><div class="hint">Used by the WhatsApp button on every task. Fields in { } are filled in automatically.</div></div>
         ${can ? '<button class="btn btn-primary" data-action="wa-tpl-add" style="padding:5px 10px;font-size:11px;">＋ Template</button>' : ''}</div>
-        <div class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<code title="${E(l)}">{${k}}</code>`).join('')}</div>
-        <div class="hint">Any task field also works, for example <code>{SEGMENT}</code>. A line is left out when all its fields are empty.</div>
+        <div class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<code title="${E(l)}" data-wa-ph="${E(k)}">{${k}}</code>`).join('')}</div>
+        <div class="label" style="margin:4px 0 0;">📝 Task form fields <span class="hint" style="font-weight:400;">(${formFieldsWa().length} · a field you add to the form shows here too)</span></div>
+        <div class="ph-chips">${formFieldsWa().map(f => `<code class="ph-ff" title="${E(f.label || f.key)}" data-wa-ph="${E(f.key)}">{${E(f.key)}} <span>${E(f.label || f.key)}</span></code>`).join('') || '<span class="hint">No form fields</span>'}</div>
+        <div class="hint">Tap a field to put it in the template you are editing. A line is left out when all its fields are empty.</div>
       </div>
       ${L.map(x => `<div class="card stack-sm">
         <div class="row" style="gap:6px;"><input class="input" data-wa-tpl-field="name" data-id="${E(x.id)}" value="${E(x.name)}" maxlength="30" ${dis} style="font-weight:800;"/>
