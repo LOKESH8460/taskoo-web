@@ -1411,7 +1411,7 @@ ${E(up.notes)}</div>` : ''}
   /* ---------------------------------------------------------------------------
      11. EVENTS
      --------------------------------------------------------------------------- */
-  function csvOf(rows) { return rows.map(r => r.map(v => { const s = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n'); }
+  function csvOf(rows) { return rows.map(r => r.map(v => { v = String(v === undefined || v === null ? '' : v); const s = /^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v) ? "'" + v : v; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n'); }
   function testAlarm() {
     const p = prefsOf(me()); const now = Date.now();
     const alertId = 'AT-' + now.toString(36);

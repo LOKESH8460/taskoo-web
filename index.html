@@ -720,6 +720,70 @@
     }
 
     const appData = loadData();
+    /* v9.6.0 STORAGE: big lists that keep growing (history, logs, chat, files…) move to IndexedDB once the
+       data gets large, so the 5–10 MB browser storage limit is no longer reached. The rest stays in localStorage. */
+    const COLD_KEYS = ['taskHistory', 'logs', 'alertLog', 'notifications', 'chat', 'formVersions', 'reminderHistory', 'timelineHistory', 'trash', 'attachments'];
+    const COLD_FLAG = 'taskoo_cold_v1', COLD_AT = 3.5 * 1024 * 1024;
+    const coldStore = (() => {
+      let dbp = null;
+      const open = () => dbp || (dbp = new Promise((res, rej) => {
+        if (!window.indexedDB) return rej(new Error('No IndexedDB'));
+        const rq = indexedDB.open('taskoo-data', 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+        rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('IndexedDB error'));
+      }));
+      const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', mode); const st = t.objectStore('kv'); const out = fn(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }));
+      return {
+        getAll: () => open().then(db => new Promise((res, rej) => { const o = {}; const t = db.transaction('kv', 'readonly'); const c = t.objectStore('kv').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { if (COLD_KEYS.includes(cur.key)) o[cur.key] = cur.value; cur.continue(); } }; t.oncomplete = () => res(o); t.onerror = () => rej(t.error); })),
+        putMany: obj => tx('readwrite', st => { Object.keys(obj).forEach(k => st.put(obj[k], k)); }),
+        get: k => tx('readonly', st => st.get(k))
+      };
+    })();
+    window.taskooKV = coldStore;
+    let coldMode = false; try { coldMode = localStorage.getItem(COLD_FLAG) === '1'; } catch (e) {}
+    const coldWasSplit = !!appData.__cold; delete appData.__cold;
+    const coldCounts = appData.__coldCounts || {}; delete appData.__coldCounts;
+    window.__coldLost = [];
+    let coldLoaded = !coldWasSplit;
+    const coldSig = {};
+    const sigOf = a => Array.isArray(a) ? a.length + ':' + (a.length ? quickSig(a[0]) + quickSig(a[a.length - 1]) : '') : '';
+    function quickSig(o) { try { return String(o && (o.id || o.at || o.createdAt || '')) + JSON.stringify(o).length; } catch (e) { return ''; } }
+    if (coldWasSplit) COLD_KEYS.forEach(k => { if (!Array.isArray(appData[k])) appData[k] = []; });
+    // sync and saves of the big lists wait until they are read back
+    window.__coldReady = !coldWasSplit ? Promise.resolve() : coldStore.getAll().then(stored => {
+      COLD_KEYS.forEach(k => {
+        const st = Array.isArray(stored[k]) ? stored[k] : [], mem = appData[k] || [];
+        if (Number(coldCounts[k] || 0) > 0 && st.length < Number(coldCounts[k]) * 0.5) window.__coldLost.push(k); // IndexedDB was cleared: get it from the Sheet, never send deletes
+        if (!mem.length) { appData[k] = st; return; }
+        const key = o => (o && o.id) || JSON.stringify(o);
+        const have = new Set(st.map(key)); const extra = mem.filter(o => !have.has(key(o)));
+        const ts = o => Number(o && (o.at || o.createdAt || o.time)) || 0;
+        const newestFirst = st.length > 1 ? ts(st[0]) >= ts(st[st.length - 1]) : true;
+        appData[k] = newestFirst ? extra.concat(st) : st.concat(extra);
+      });
+    }).catch(e => { console.error('TASKOO: could not read IndexedDB', e); }).then(() => {
+      coldLoaded = true; COLD_KEYS.forEach(k => { coldSig[k] = ''; });
+      safePersistAppData(); if (typeof render === 'function' && document.readyState !== 'loading') render();
+    });
+    window.taskooStorageInfo = () => ({ coldMode, coldLoaded, hotKB: Math.round(((localStorage.getItem(STORAGE_KEY) || '').length) / 1024) });
+    let coldTimer = null;
+    function writeCold(now) {
+      if (!coldLoaded) return Promise.resolve();
+      clearTimeout(coldTimer); coldTimer = null;
+      const out = {}; COLD_KEYS.forEach(k => { const sg = sigOf(appData[k]); if (now === 'all' || sg !== coldSig[k] || k === 'notifications' || k === 'attachments') { out[k] = appData[k] || []; coldSig[k] = sg; } });
+      return coldStore.putMany(out);
+    }
+    function scheduleCold() { if (!coldTimer) coldTimer = setTimeout(() => writeCold().catch(e => console.error('TASKOO: IndexedDB write failed', e)), 1500); }
+    const flushCold = () => { if (coldMode && coldTimer) writeCold().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushCold(); });
+    window.addEventListener('pagehide', flushCold);
+    function hotJson() { const o = {}; Object.keys(appData).forEach(k => { if (!COLD_KEYS.includes(k)) o[k] = appData[k]; }); o.__cold = true; o.__coldCounts = {}; COLD_KEYS.forEach(k => { o.__coldCounts[k] = (appData[k] || []).length; }); return JSON.stringify(o); }
+    let switching = false;
+    function switchToCold() { // first move the big lists to IndexedDB, then shrink localStorage
+      if (switching || !window.indexedDB || !coldLoaded) return; switching = true;
+      writeCold('all').then(() => { coldMode = true; localStorage.setItem(COLD_FLAG, '1'); localStorage.setItem(STORAGE_KEY, hotJson()); })
+        .catch(e => console.error('TASKOO: could not move data to IndexedDB', e)).then(() => { switching = false; });
+    }
     // Backward-compatible schema migration for task, sub-task and audit tracking.
     appData.reminderHistory = appData.reminderHistory || [];
     appData.timelineHistory = appData.timelineHistory || [];
@@ -750,9 +814,20 @@
 
     function safePersistAppData() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        if (coldMode) {
+          if (!coldLoaded) { // big lists not read back yet: only the small part is saved now
+            const o = {}; Object.keys(appData).forEach(k => { if (!COLD_KEYS.includes(k)) o[k] = appData[k]; }); o.__cold = true;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(o)); return true;
+          }
+          localStorage.setItem(STORAGE_KEY, hotJson()); scheduleCold(); return true;
+        }
+        const full = JSON.stringify(appData);
+        localStorage.setItem(STORAGE_KEY, full);
+        if (full.length > COLD_AT) switchToCold();
         return true;
       } catch (e) {
+        if (!coldMode && window.indexedDB && coldLoaded) { switchToCold(); return true; } // v9.6.0: storage full → IndexedDB
+        if (coldMode) { if (typeof showToast === 'function') showToast('⚠ Storage full! Please sync and archive old tasks.', 'error'); return false; }
         try {
           if (Array.isArray(appData.attachments)) {
             appData.attachments.forEach(a => { if (a && a.driveFileId && a.localPreview) delete a.localPreview; });
@@ -948,7 +1023,8 @@
     }
 
     function csvCell(v) {
-      return `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+      v = String(v === null || v === undefined ? '' : v); v = /^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v) ? "'" + v : v; // v9.6.0: no Excel formulas
+      return `"${v.replace(/"/g, '""')}"`;
     }
 
     function exportTasksCsv() {
@@ -2736,5 +2812,6 @@
   <script src="ext-v94.js"></script>
   <script src="ext-quote.js"></script>
   <script src="ext-back.js"></script>
+  <script src="ext-sec.js"></script>
 </body>
 </html>

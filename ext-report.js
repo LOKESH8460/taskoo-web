@@ -264,7 +264,7 @@
   }
 
   /* ---------- exports / print ---------- */
-  const csvCell = v => { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csvCell = v => { v = String(v === null || v === undefined ? '' : v); v = /^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v) ? "'" + v : v; /* v9.6.0: no Excel formulas */ return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const csv = rows => '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\n');
   function tasksCsv() {
     const rows = [['TASK_NO', 'TASK', 'SEGMENT', 'DEPARTMENT', 'ASSIGN_TO', 'STATUS', 'PRIORITY', 'CREATED_BY', 'CREATED_IST', 'DUE_IST', 'COMPLETED_IST', 'OVERDUE', 'ON_TIME']];

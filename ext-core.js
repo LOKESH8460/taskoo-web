@@ -125,7 +125,77 @@
     for (let i = 0; i < 8; i++) for (let j = 3; j + 1; j--) { const b = (H[i] >> (j * 8)) & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
     return out;
   }
-  function hashPassword(username, password) { return sha256('ambika:' + String(username).toLowerCase() + ':' + String(password)); }
+  /* v9.6.0 SECURITY: passwords are stored as PBKDF2-HMAC-SHA256 (100,000 rounds, random salt per user).
+     Old SHA-256 hashes still work and are upgraded to PBKDF2 at the next successful sign-in. */
+  function legacyHash(username, password) { return sha256('ambika:' + String(username).toLowerCase() + ':' + String(password)); }
+  const SHA_K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  const SHA_IV = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  function shaBlock(H, W) {
+    for (let i = 16; i < 64; i++) {
+      const x = W[i - 15], y = W[i - 2];
+      W[i] = (W[i - 16] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + W[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0;
+    }
+    let a = H[0] | 0, b = H[1] | 0, c = H[2] | 0, d = H[3] | 0, e = H[4] | 0, f = H[5] | 0, g = H[6] | 0, h = H[7] | 0;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  function shaRun(init, prefixLen, bytes) { // hash `bytes` after `prefixLen` (multiple of 64) already-compressed bytes
+    const H = new Uint32Array(init), W = new Uint32Array(64);
+    const padLen = ((bytes.length + 9 + 63) >> 6) << 6; const buf = new Uint8Array(padLen); buf.set(bytes); buf[bytes.length] = 0x80;
+    const dv = new DataView(buf.buffer); const bits = (prefixLen + bytes.length) * 8;
+    dv.setUint32(padLen - 4, bits >>> 0); dv.setUint32(padLen - 8, Math.floor(bits / 4294967296));
+    for (let o = 0; o < padLen; o += 64) { for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4); shaBlock(H, W); }
+    return H;
+  }
+  const wordsToBytes = w => { const b = new Uint8Array(w.length * 4); const dv = new DataView(b.buffer); w.forEach((x, i) => dv.setUint32(i * 4, x)); return b; };
+  const toHex = b => Array.from(b, x => (x < 16 ? '0' : '') + x.toString(16)).join('');
+  const fromHex = h => new Uint8Array((String(h).match(/../g) || []).map(x => parseInt(x, 16)));
+  function pbkdf2Hex(password, salt, iter) {
+    let key = new TextEncoder().encode(String(password));
+    if (key.length > 64) key = wordsToBytes(shaRun(SHA_IV, 0, key));
+    const W = new Uint32Array(64), IS = new Uint32Array(SHA_IV), OS = new Uint32Array(SHA_IV);
+    const pad = (st, x) => { const blk = new Uint8Array(64); blk.set(key); for (let i = 0; i < 64; i++) blk[i] ^= x; const dv = new DataView(blk.buffer); for (let i = 0; i < 16; i++) W[i] = dv.getUint32(i * 4); shaBlock(st, W); };
+    pad(IS, 0x36); pad(OS, 0x5c);
+    const msg = new Uint8Array(salt.length + 4); msg.set(salt); msg[salt.length + 3] = 1;
+    const u = shaRun(OS, 64, wordsToBytes(shaRun(IS, 64, msg)));
+    const T = new Uint32Array(u), H = new Uint32Array(8);
+    for (let n = 1; n < iter; n++) {
+      H.set(IS); for (let i = 0; i < 8; i++) W[i] = u[i]; W[8] = 0x80000000; W.fill(0, 9, 15); W[15] = 768; shaBlock(H, W);
+      u.set(OS); for (let i = 0; i < 8; i++) W[i] = H[i]; W[8] = 0x80000000; W.fill(0, 9, 15); W[15] = 768; shaBlock(u, W);
+      for (let i = 0; i < 8; i++) T[i] ^= u[i];
+    }
+    return toHex(wordsToBytes(T));
+  }
+  const PW_ITER = 100000;
+  function makePassHash(password) {
+    const salt = new Uint8Array(16); crypto.getRandomValues(salt);
+    return 'pbkdf2$' + PW_ITER + '$' + toHex(salt) + '$' + pbkdf2Hex(password, salt, PW_ITER);
+  }
+  const isNewHash = h => /^pbkdf2\$\d+\$[0-9a-f]+\$[0-9a-f]{64}$/.test(String(h || ''));
+  function checkHash(u, password) {
+    if (!u || !u.passHash) return false;
+    if (isNewHash(u.passHash)) { const p = u.passHash.split('$'); return pbkdf2Hex(password, fromHex(p[2]), Number(p[1])) === p[3]; }
+    return u.passHash === legacyHash(pwName(u), password);
+  }
+  /** checks the password; an old-format hash is upgraded on success (same password, nothing else changes) */
+  function verifyPassword(u, password) {
+    if (!checkHash(u, password)) return false;
+    if (!isNewHash(u.passHash)) { u.passHash = makePassHash(password); u.pwWeak = String(password) === '1234'; delete u.pwName; u.updatedAt = Date.now(); }
+    return true;
+  }
+  /** sets a new password (bumps pwVer so other signed-in devices are signed out) */
+  function setPassword(u, password) { u.passHash = makePassHash(password); u.pwWeak = String(password) === '1234'; delete u.pwName; u.pwVer = (Number(u.pwVer) || 0) + 1; u.pwAt = Date.now(); u.updatedAt = Date.now(); }
+  /** still on the default password 1234? (no slow hashing for new-format hashes) */
+  function isDefaultPw(u) { if (!u || !u.passHash) return false; return isNewHash(u.passHash) ? u.pwWeak === true : u.passHash === legacyHash(pwName(u), '1234'); }
+  function hashPassword(username, password) { return makePassHash(password); }
+  Object.assign(window, { makePassHash, verifyPassword, setPassword, isDefaultPw, pbkdf2Hex, isNewPassHash: isNewHash });
   /** v9.3.0: name the password hash was made with (stays the old username after a username rename) */
   /** WhatsApp link (wa.me, as before v9.5.3) */
   function waHref(phone, text) {
@@ -169,7 +239,7 @@
     maxFileMB: 25, compressPhotos: true, autoBackup: true, backupHour: 23, keepBackupDays: 30, wifiOnly: false,
     remind1Day: true, remind1Hour: true, remindOverdue4h: false, escalateHours: 24,
     requireDeadlineReason: true, requireCompletionRemark: true, requireCompletionPhoto: false,
-    defaultDueTime: '18:00', demoMode: false
+    defaultDueTime: '18:00', demoMode: false, sessionDays: 30
   };
   appData.settings = Object.assign({}, DEFAULT_SETTINGS, appData.settings || {});
   appData.taskHistory = appData.taskHistory || [];
@@ -219,7 +289,7 @@
     });
     // Users: hash passwords, department access, ensure ids
     appData.users.forEach(u => {
-      if (u.password !== undefined) { u.passHash = hashPassword(u.username, u.password); delete u.password; }
+      if (u.password !== undefined) { u.passHash = makePassHash(u.password); u.pwWeak = String(u.password) === '1234'; delete u.password; }
       if (!Array.isArray(u.deptAccess)) {
         if (u.role === 'HOD') u.deptAccess = [u.group].filter(g => g && g !== 'ALL');
         else if (u.role === 'Main Group') u.deptAccess = allGroups();
@@ -771,7 +841,12 @@
   /* ---------------------------------------------------------------------------
      11. SESSION: start at login unless a user is remembered on this device
      --------------------------------------------------------------------------- */
-  const remembered = local.session && appData.users.find(u => u.id === local.session.userId && !u.disabled && u.passHash !== hashPassword(pwName(u), '1234'));
+  // v9.6.0: a remembered sign-in ends after N days without use, or when the password was changed elsewhere
+  const sessionOk = (s, u) => { const days = Number(appData.settings.sessionDays); const idle = Date.now() - (s.last || s.at || 0);
+    return (!days || idle < days * 86400000) && (Number(s.pv) || 0) === (Number(u.pwVer) || 0); };
+  window.taskooSessionOk = sessionOk;
+  const remembered = local.session && appData.users.find(u => u.id === local.session.userId && !u.disabled && !isDefaultPw(u) && sessionOk(local.session, u));
+  if (local.session && !remembered) { local.session = null; window.saveLocal(); }
   if (remembered) { state.currentUserId = remembered.id; state.screen = 'myday'; }
   else { state.screen = 'login'; }
   if (NATIVE) { state.viewMode = 'apk'; document.documentElement.classList.add('native'); }

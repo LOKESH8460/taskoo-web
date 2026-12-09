@@ -255,7 +255,7 @@
       <div class="grid-2" style="gap:8px;">
         <div><label class="label">Full name *</label><input name="fullName" class="input" required maxlength="40"/></div>
         <div><label class="label">Username *</label><input name="username" class="input" required maxlength="24" pattern="[A-Za-z0-9._\\-]{3,24}" autocomplete="off"/></div>
-        <div><label class="label">Password * (min 4, not 1234)</label><input name="password" type="password" class="input" required minlength="4" autocomplete="new-password"/></div>
+        <div><label class="label">Password * (8+ characters, letter + number)</label><input name="password" type="password" class="input" required minlength="8" autocomplete="new-password"/></div>
         <div><label class="label">Mobile</label><input name="mobile" type="tel" class="input"/></div>
       </div>
       <div class="row" style="justify-content:flex-end;gap:6px;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">⧉ Create copy</button></div>
@@ -284,10 +284,10 @@
       if (appData.users.some(x => lc(x.username) === username)) return showToast('Username already exists.', 'error');
       if (fullName.length < 2 || /[,|]/.test(fullName)) return showToast('Full name: at least 2 characters, no comma.', 'error');
       if (appData.users.some(x => lc(x.fullName) === lc(fullName))) return showToast('A user with this full name already exists.', 'error');
-      if (pw.length < 4 || pw === '1234') return showToast('Choose a password with at least 4 characters (not 1234).', 'error');
+      if (window.isWeakPassword(pw)) return showToast('Choose a stronger password: ' + (window.TASKOO_PW_RULE || 'at least 8 characters, with a letter and a number') + '.', 'error');
       if (src.role === 'Developer' && !isDev()) return showToast('Only a Developer can copy a Developer.', 'error');
       const nu = JSON.parse(JSON.stringify(src));
-      ['avatar', 'email', 'pwName', 'disabled', 'lastLogin', 'lastSeen', 'mustChange'].forEach(k => delete nu[k]);
+      ['avatar', 'email', 'pwName', 'pwVer', 'pwWeak', 'pwAt', 'disabled', 'lastLogin', 'lastSeen', 'mustChange'].forEach(k => delete nu[k]);
       Object.assign(nu, { id: 'U-' + Date.now(), username, fullName, passHash: hashPassword(username, pw), mobile: String(fd.get('mobile') || '').trim(), createdAt: Date.now(), updatedAt: Date.now() });
       appData.users.push(nu);
       addLog('SETTINGS', `Created user ${fullName} as a copy of ${src.fullName}`);

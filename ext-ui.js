@@ -285,6 +285,12 @@
   }
   const formSelects = () => getPrimaryForm().fields.filter(f => f.type === 'select' && !['STATUS', 'GROUP', 'PRIORITY', 'ASSIGN_TO'].includes(f.key) && f.show !== false);
 
+  const TASK_PAGE = 150;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-action="tasks-more"]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    const y = window.scrollY; state.taskPage = (state.taskPage || 1) + 1; render(); window.scrollTo(0, y);
+  }, true);
   window.renderPageTasks = function () {
     const u = me();
     const vis = getVisibleTasks();
@@ -396,9 +402,14 @@
         ${LP.view !== 'list' ? `<div><label class="label">Show on ${LP.view === 'cards' ? 'cards' : 'compact rows'} <span class="hint">· tap to show / hide</span></label><div class="nf-chips">${allListFields().map(([k, l]) => `<label class="nf-chip ${LP.fields.includes(k) ? 'on' : ''}"><input type="checkbox" data-lv-field="${k}" ${LP.fields.includes(k) ? 'checked' : ''}/>${E(l)}</label>`).join('')}</div></div>` : ''}
         <div class="row" style="justify-content:flex-end;"><button data-action="lv-reset" class="btn btn-ghost" style="padding:4px 10px;font-size:11px;">↺ Default view</button></div>
       </div>` : '';
+    // v9.6.0 SPEED: show 150 tasks at a time ("Show more"), so the list opens fast with thousands of tasks
+    const pgSig = JSON.stringify([F.taskScope, F.taskStatus, F.taskGroup, F.taskPriority, F.taskAssignee, F.taskCreator, F.taskDue, F.taskFlag, F.taskSegment, F.rng, F.fx, q, LP.sort, LP.dir, LP.view]);
+    if (state.taskPageSig !== pgSig) { state.taskPageSig = pgSig; state.taskPage = 1; }
+    const shown = filtered.slice(0, TASK_PAGE * (state.taskPage || 1)); const left = filtered.length - shown.length;
+    const more = left > 0 ? `<button type="button" class="btn btn-ghost" data-action="tasks-more" style="width:100%;margin-top:8px;">⬇ Show ${Math.min(left, TASK_PAGE)} more · ${left} left</button>` : '';
     const body = filtered.length === 0 ? `<div class="card" style="text-align:center;color:var(--text-muted);font-size:12px;padding:24px;">No tasks match your filters.</div>`
-      : LP.view === 'list' ? `<div class="card lv-list">${filtered.map(listRow).join('')}</div>`
-      : filtered.map(t => taskCard(t, LP.view === 'compact', LP.fields)).join('');
+      : (LP.view === 'list' ? `<div class="card lv-list">${shown.map(listRow).join('')}</div>`
+      : shown.map(t => taskCard(t, LP.view === 'compact', LP.fields)).join('')) + more;
 
     return `
       <div class="stack">
@@ -1139,7 +1150,7 @@
       if (a > 0 && b > a) h = h.slice(0, a) + h.slice(b);
     }
     if (admin) {
-      const weak = appData.users.filter(x => !x.disabled && x.passHash === hashPassword(pwName(x), '1234'));
+      const weak = appData.users.filter(x => !x.disabled && isDefaultPw(x));
       if (weak.length) h = `<div class="card" style="border-color:var(--red);background:rgba(239,68,68,.08);"><b style="color:var(--red);">⚠ ${weak.length} user${weak.length > 1 ? 's' : ''} still use the default password 1234</b><div class="hint">${weak.map(x => E(x.fullName)).join(', ')} · reset their passwords below before going live.</div></div>` + h;
     }
     const groups = allGroups();
@@ -1347,6 +1358,7 @@
             <li>Other phones: login screen → <b>Connect device</b> → paste the <b>Device code</b>.</li>
           </ol></details>
       </form>
+      ${window.taskooSecCard ? window.taskooSecCard(can) : ''}
       <div class="card row-between"><div class="row" style="gap:10px;min-width:0;"><span style="font-size:20px;">📁</span><div style="min-width:0;"><b>${E(local.folderName || 'TASKOO Drive folder')}</b><div class="hint">All Sheet files + attachments + backups live here · set in Code.gs</div></div></div><a class="btn btn-ghost" style="text-decoration:none;flex-shrink:0;" target="_blank" href="${E(safeUrl(folderUrl))}">↗ Open</a></div>
       <div class="card" style="padding:10px;">
         <div class="row-between"><div class="label" style="margin:0;">Google Sheet files (one per table · auto-created)</div><span class="hint">app · sheet · status</span></div>
@@ -1477,11 +1489,12 @@
         <div class="set-row"><span>Remark required to complete a task</span>${sw('', S().requireCompletionRemark, `data-setting="requireCompletionRemark" ${dis}`)}</div>
         <div class="set-row"><span>Photo proof required to complete</span>${sw('', S().requireCompletionPhoto, `data-setting="requireCompletionPhoto" ${dis}`)}</div>
         <div class="set-row"><span>Demo mode (login chips fill the username; password still needed)</span>${sw('', S().demoMode, `data-setting="demoMode" ${dis}`)}</div>
+        <div class="set-row"><span>🔒 Sign out a device after it is not used for</span><select class="select" data-setting-select="sessionDays" style="width:auto;padding:4px 8px;" ${dis}>${[[1, '1 day'], [7, '7 days'], [15, '15 days'], [30, '30 days'], [90, '90 days']].map(([d, l]) => `<option value="${d}" ${Number(S().sessionDays || 30) === d ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
       <form id="change-pass-form" class="card stack-sm">
         <div class="label" style="margin:0;">Change my password · ${E(me().username)}</div>
         <input type="password" name="current" class="input" placeholder="Current password" required/>
-        <div class="grid-2"><input type="password" name="next" class="input" placeholder="New password (min 4)" minlength="4" required/><input type="password" name="confirm" class="input" placeholder="Confirm" minlength="4" required/></div>
+        <div class="grid-2"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required/><input type="password" name="confirm" class="input" placeholder="Confirm" minlength="4" required/></div>
         <button type="submit" class="btn btn-primary">${ICONS.save} Update password</button>
       </form>
       <div class="card stack-sm">
@@ -1565,10 +1578,36 @@
      18. EVENT HANDLERS (capture phase: run before the original handlers)
      --------------------------------------------------------------------------- */
   function stop(e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
-  function genKey() { const a = new Uint8Array(18); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; }); return 'amb_' + Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
-  function setSession(uid, extra) { local.session = Object.assign({ userId: uid, at: Date.now() }, extra || {}); window.saveLocal(); }
+  function genKey() { const a = new Uint8Array(18); crypto.getRandomValues(a); /* v9.6.0: no Math.random fallback */ return 'amb_' + Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+  function setSession(uid, extra) { const u = appData.users.find(x => x.id === uid); local.session = Object.assign({ userId: uid, at: Date.now(), last: Date.now(), pv: Number(u && u.pwVer) || 0 }, extra || {}); window.saveLocal(); }
+  /* v9.6.0 SECURITY: sign-in attempt limit (per username, on this device) */
+  const LOCK_STEPS = [30, 60, 120, 300, 900]; // seconds, after 5, 6, 7… wrong passwords
+  function failInfo(name) { local.loginFail = local.loginFail || {}; return local.loginFail[name] || { n: 0, until: 0 }; }
+  function lockedFor(name) { const f = failInfo(name); return Math.max(0, Math.ceil((f.until - Date.now()) / 1000)); }
+  function noteFail(name) {
+    const f = failInfo(name); f.n++; if (f.n >= 5) f.until = Date.now() + LOCK_STEPS[Math.min(f.n - 5, LOCK_STEPS.length - 1)] * 1000;
+    local.loginFail[name] = f; window.saveLocal(); return f;
+  }
+  function clearFail(name) { if (local.loginFail && local.loginFail[name]) { delete local.loginFail[name]; window.saveLocal(); } }
+  const waitTxt = s => s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' sec';
+  /* v9.6.0: keep the remembered sign-in alive while used; sign out when the password was changed on another device or the user was disabled */
+  let lastTouch = 0;
+  ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => {
+    if (!local.session || Date.now() - lastTouch < 60000) return; lastTouch = Date.now(); local.session.last = Date.now(); window.saveLocal();
+  }, { passive: true, capture: true }));
+  function forceSignOut(msg) { const b = document.createElement('button'); b.dataset.action = 'logout'; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); if (msg) showToast(msg, 'error'); }
+  setInterval(() => {
+    if (!local.session || !state.currentUserId || state.screen === 'login') return;
+    const u = appData.users.find(x => x.id === local.session.userId);
+    if (!u || u.disabled) return forceSignOut('Your account was disabled. Please contact the Admin.');
+    if (!window.taskooSessionOk(local.session, u)) return forceSignOut('Signed out for security: password changed or session expired. Please sign in again.');
+  }, 20000);
   const WEAK_PASSWORDS = ['1234', '12345', '123456', '1234567', '12345678', 'password', '0000', '1111', 'admin', 'taskoo'];
-  function isWeakPassword(p) { p = String(p || ''); return p.length < 6 || WEAK_PASSWORDS.includes(p.toLowerCase()); }
+  /** v9.6.0: new passwords need 8+ characters with a letter and a number, and not a common one */
+  function isWeakPassword(p) { p = String(p || ''); return p.length < 8 || !/[A-Za-z]/.test(p) || !/\d/.test(p) || WEAK_PASSWORDS.includes(p.toLowerCase()) || /^(.)\1+$/.test(p); }
+  /** old rule, only to decide whether an existing password must be replaced at sign-in */
+  function mustReplacePassword(p) { p = String(p || ''); return p.length < 6 || WEAK_PASSWORDS.includes(p.toLowerCase()); }
+  const PW_RULE = 'at least 8 characters, with a letter and a number'; window.TASKOO_PW_RULE = PW_RULE;
   window.isWeakPassword = isWeakPassword;
   function completeLogin(u) {
     state.currentUserId = u.id; setSession(u.id); state.screen = 'myday';
@@ -1824,7 +1863,7 @@
       }
       case 'reset-pass': {
         stop(e); if (!isFullAccess()) return; const u = appData.users.find(x => x.id === btn.dataset.uid); if (!u) return;
-        openModal('Reset password · ' + u.fullName, `<form id="reset-pass-form" data-uid="${E(u.id)}" class="stack"><input type="password" name="next" class="input" placeholder="New password (min 4)" minlength="4" required/><div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Set password</button></div></form>`);
+        openModal('Reset password · ' + u.fullName, `<form id="reset-pass-form" data-uid="${E(u.id)}" class="stack"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required/><div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Set password</button></div></form>`);
         return;
       }
       case 'print-to-drive': {
@@ -1901,14 +1940,21 @@
       const name = String(fd.get('username') || '').trim().toLowerCase();
       const pass = String(fd.get('password') || '');
       const u = appData.users.find(x => x.username.toLowerCase() === name);
-      if (!u || u.disabled || u.passHash !== hashPassword(pwName(u), pass)) { showToast('Invalid username or password.', 'error'); return; }
+      const wait = lockedFor(name);
+      if (wait) { showToast(`Too many wrong passwords. Try again in ${waitTxt(wait)}.`, 'error'); return; }
+      if (!u || u.disabled || !verifyPassword(u, pass)) {
+        const f = noteFail(name); const left = 5 - f.n;
+        addLog('LOGIN', `Failed sign-in for @${name || '?'} (${f.n} in a row)`);
+        showToast(left > 0 ? `Invalid username or password. ${left} tr${left > 1 ? 'ies' : 'y'} left before a short lock.` : `Too many wrong passwords. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
+      }
+      clearFail(name); saveData();
       // v9.0.3: default / weak password must be changed before the user can sign in
-      if (isWeakPassword(pass)) {
+      if (mustReplacePassword(pass)) {
         openModal('🔑 Set a new password', `
           <form id="force-pass-form" data-uid="${E(u.id)}" class="stack">
-            <div class="hint">Hi ${E(u.fullName)}, you are using the default password. Please set your own password (min. 6 characters) to continue.</div>
-            <input name="next" type="password" class="input" placeholder="New password" minlength="6" required autocomplete="new-password"/>
-            <input name="confirm" type="password" class="input" placeholder="Confirm new password" minlength="6" required autocomplete="new-password"/>
+            <div class="hint">Hi ${E(u.fullName)}, you are using the default password. Please set your own password (${PW_RULE}) to continue.</div>
+            <input name="next" type="password" class="input" placeholder="New password" minlength="8" required autocomplete="new-password"/>
+            <input name="confirm" type="password" class="input" placeholder="Confirm new password" minlength="8" required autocomplete="new-password"/>
             <div class="row" style="justify-content:flex-end;">
               <button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button>
               <button type="submit" class="btn btn-primary">Save &amp; Sign in</button>
@@ -1925,8 +1971,8 @@
       const u = appData.users.find(x => x.id === form.dataset.uid); if (!u || u.disabled) return;
       const fd = new FormData(form); const next = String(fd.get('next') || ''); const conf = String(fd.get('confirm') || '');
       if (next !== conf) { showToast('Passwords do not match.', 'error'); return; }
-      if (isWeakPassword(next)) { showToast('Choose a stronger password (min. 6 characters, not 1234/123456/password).', 'error'); return; }
-      u.passHash = hashPassword(u.username, next); delete u.pwName;
+      if (isWeakPassword(next)) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
+      setPassword(u, next);
       addLog('SETTINGS', `${u.fullName} set a new password (default password replaced)`); saveData();
       closeModal(); completeLogin(u);
       return;
@@ -2000,6 +2046,7 @@
       const fd = new FormData(form);
       const username = String(fd.get('username') || '').trim().toLowerCase().replace(/\s+/g, '');
       if (!username || appData.users.some(u => u.username.toLowerCase() === username)) { showToast('Username is empty or already exists.', 'error'); return; }
+      if (isWeakPassword(String(fd.get('password') || ''))) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
       const role = String(fd.get('role') || 'User'); const group = String(fd.get('group') || 'AMBIKA');
       const nu = {
         id: 'U-' + Date.now(), username, passHash: hashPassword(username, String(fd.get('password') || '')),
@@ -2015,17 +2062,19 @@
     if (id === 'reset-pass-form') {
       stop(e); if (!isFullAccess()) return;
       const u = appData.users.find(x => x.id === form.dataset.uid); if (!u) return;
-      u.passHash = hashPassword(u.username, String(new FormData(form).get('next') || '')); delete u.pwName;
+      const nx = String(new FormData(form).get('next') || '');
+      if (isWeakPassword(nx)) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
+      setPassword(u, nx); saveData();
       addLog('SETTINGS', `Password reset for ${u.fullName}`); closeModal(); showToast('Password updated', 'success'); return;
     }
 
     if (id === 'change-pass-form') {
       stop(e);
       const fd = new FormData(form); const u = me();
-      if (u.passHash !== hashPassword(pwName(u), String(fd.get('current') || ''))) { showToast('Current password is wrong.', 'error'); return; }
+      if (!verifyPassword(u, String(fd.get('current') || ''))) { showToast('Current password is wrong.', 'error'); return; }
       if (fd.get('next') !== fd.get('confirm')) { showToast('Passwords do not match.', 'error'); return; }
-      if (isWeakPassword(fd.get('next'))) { showToast('Choose a stronger password (min. 6 characters, not 1234/123456/password).', 'error'); return; }
-      u.passHash = hashPassword(u.username, String(fd.get('next'))); delete u.pwName;
+      if (isWeakPassword(fd.get('next'))) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
+      setPassword(u, String(fd.get('next'))); if (local.session && local.session.userId === u.id) { local.session.pv = u.pwVer; window.saveLocal(); } saveData();
       addLog('SETTINGS', `${u.fullName} changed password`); form.reset(); showToast('Password changed ✓', 'success'); return;
     }
 

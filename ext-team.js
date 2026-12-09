@@ -769,7 +769,7 @@
   const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444', '#06B6D4', '#EC4899', '#84CC16'];
   const colorOf = s => { let h = 0; String(s).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return COLORS[h % COLORS.length]; };
   const ini = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const weakPw = u => u.passHash === hashPassword(pwName(u), '1234');
+  const weakPw = u => isDefaultPw(u);
   const devsOf = u => (appData.devices || []).filter(d => d.userId === u.id).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   function lastSeen(u) {
     const ls = Math.max(0, ...devsOf(u).map(d => Number(d.lastSeen) || 0));
@@ -966,12 +966,12 @@
         <div class="label" style="margin:0;">🔑 Password</div>
         ${weakPw(u) ? '<div class="hint" style="color:var(--red);font-weight:700;">⚠ Still uses the default password 1234. Set a new one.</div>' : '<div class="hint">✓ A personal password is set.</div>'}
         ${edit && !self ? `<form id="reset-pass-form" data-uid="${E(u.id)}" class="stack-sm">
-          <div style="position:relative;"><input type="password" name="next" class="input" placeholder="New password (min 4, not 1234)" minlength="4" required style="padding-right:40px;"/><button type="button" data-action="tm-eye" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;">${ICONS.eye}</button></div>
+          <div style="position:relative;"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required style="padding-right:40px;"/><button type="button" data-action="tm-eye" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;">${ICONS.eye}</button></div>
           <button type="submit" class="btn btn-primary">🔑 Set new password</button>
           <div class="hint">Tell ${E(u.fullName)} the new password privately.</div></form>` : ''}
         ${self ? `<form id="change-pass-form" class="stack-sm">
           <input type="password" name="current" class="input" placeholder="Current password" required/>
-          <div class="grid-2"><input type="password" name="next" class="input" placeholder="New password (min 4)" minlength="4" required/><input type="password" name="confirm" class="input" placeholder="Confirm" minlength="4" required/></div>
+          <div class="grid-2"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required/><input type="password" name="confirm" class="input" placeholder="Confirm" minlength="4" required/></div>
           <button type="submit" class="btn btn-primary">Change my password</button></form>` : ''}
       </div>
       ${edit && !self && !u.disabled ? `<div class="card row-between"><div><b>Sign in as ${E(u.fullName)}</b><div class="hint">Check what this user sees (Admin / Developer)</div></div><button data-action="switch-user" data-uid="${E(u.id)}" class="btn btn-ghost" style="font-size:11.5px;">↪ Switch</button></div>` : ''}
@@ -1100,7 +1100,7 @@
     openModal('Create user', `<form id="tm-create-user" class="stack-sm">
       <div><label class="label">Full name *</label><input name="fullName" class="input" required placeholder="e.g. Suresh Patel" maxlength="40"/></div>
       <div class="grid-2"><div><label class="label">Username *</label><input name="username" class="input" required placeholder="suresh" maxlength="24"/></div>
-      <div><label class="label">Password *</label><input name="password" type="password" class="input" required minlength="4" placeholder="min 4, not 1234"/></div></div>
+      <div><label class="label">Password *</label><input name="password" type="password" class="input" required minlength="8" placeholder="8+ characters, letter + number"/></div></div>
       <div class="grid-2"><div><label class="label">Mobile no.</label><input name="mobile" type="tel" class="input" placeholder="10-digit mobile"/></div>
       <div><label class="label">Email</label><input name="email" type="email" class="input" placeholder="optional"/></div></div>
       <div><label class="label">Role</label><select name="role" class="select">${roleOptions('User', isDev())}</select></div>
@@ -1485,7 +1485,7 @@
       const username = String(fd.get('username') || '').trim().toLowerCase().replace(/\s+/g, '');
       const pw = String(fd.get('password') || '');
       if (!username || appData.users.some(u => u.username.toLowerCase() === username)) return showToast('Username is empty or already exists.', 'error');
-      if (pw.length < 4 || pw === '1234') return showToast('Choose a password with at least 4 characters (not 1234).', 'error');
+      if (isWeakPassword(pw)) return showToast('Choose a stronger password: ' + (window.TASKOO_PW_RULE || 'at least 8 characters, with a letter and a number') + '.', 'error');
       const fullName = String(fd.get('fullName') || username).trim();
       if (appData.users.some(u => u.fullName.toLowerCase() === fullName.toLowerCase())) return showToast('A user with this full name already exists.', 'error');
       const roleV = String(fd.get('role') || 'User');
@@ -1506,7 +1506,7 @@
     }
     if (f.id === 'reset-pass-form') {
       const v = String(new FormData(f).get('next') || '');
-      if (v === '1234') { stopEv(e); showToast('1234 is not allowed. Choose another password.', 'error'); return; }
+      if (isWeakPassword(v)) { stopEv(e); showToast('Choose a stronger password: ' + (window.TASKOO_PW_RULE || 'at least 8 characters, with a letter and a number') + '.', 'error'); return; }
       setTimeout(() => { if (state.screen === 'users') render(); }, 0);
     }
   }, true);

@@ -51,7 +51,8 @@
       if (/<html|<!DOCTYPE/i.test(text || '')) throw new Error('Apps Script returned a web page. Deploy it as Web app with access "Anyone" and use the /exec URL.');
       throw new Error('Unexpected reply from Apps Script');
     }
-    if (!j.ok) throw new Error(j.error || 'Apps Script error');
+    if (!j.ok) { if (window.taskooDeviceGate && /^DEVICE_/.test(j.error || '')) window.taskooDeviceGate(j.error, j.device); throw new Error(j.error || 'Apps Script error'); }
+    if (window.taskooDeviceGate) window.taskooDeviceGate('', j.device); // v9.6.0: device approved / approval off
     return j;
   }
   function callScript(payload) {
@@ -60,7 +61,9 @@
     if (!online()) return Promise.reject(new Error('Offline'));
     const dev = window.deviceIdentity ? window.deviceIdentity() : {};
     const u = (typeof getCurrentUser === 'function' && state.screen !== 'login') ? getCurrentUser() : null;
-    const body = JSON.stringify(Object.assign({ key: c.apiKey, client: 'ambika-' + (window.APP_VERSION || ''), deviceId: dev.id || '', by: u ? u.fullName : '' }, payload));
+    // v9.6.0: devKey = this device's own secret (device approval); share = Drive sharing for new uploads
+    const body = JSON.stringify(Object.assign({ key: c.apiKey, client: 'ambika-' + (window.APP_VERSION || ''), deviceId: dev.id || '', devKey: window.taskooDevKey ? window.taskooDevKey() : '', devName: dev.name || dev.model || '',
+      share: appData.settings.driveShare === 'private' ? 'private' : 'link', by: u ? u.fullName : '' }, payload));
     if (window.AndroidBridge && AndroidBridge.httpPost) {
       return new Promise((res, rej) => {
         const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -222,7 +225,83 @@
 
   let currentSync = null, queuedSync = null;
   /** Runs a sync; if one is already running, queues exactly one follow-up run. */
+  /* v9.6.0 FIELD MERGE: for these tables the app remembers the last version it got from the Sheet ("base")
+     and sends only the fields it changed, so two people editing different fields of one task both keep their change. */
+  const MERGE_TABLES = ['Tasks', 'SubTasks', 'MoM', 'RateQuotes'];
+  let syncBase = {};
+  const baseReady = (window.taskooKV ? window.taskooKV.get('syncBase').then(v => { if (v && typeof v === 'object') syncBase = v; }) : Promise.resolve()).catch(() => {});
+  let baseTimer = null;
+  function saveBase() { if (!window.taskooKV || baseTimer) return; baseTimer = setTimeout(() => { baseTimer = null; window.taskooKV.putMany({ syncBase }).catch(() => {}); }, 1000); }
+  function changedKeys(cur, base) {
+    const out = []; const keys = new Set(Object.keys(cur).concat(Object.keys(base)));
+    keys.forEach(k => { if (k === 'localPreview') return; if (JSON.stringify(cur[k]) !== JSON.stringify(base[k])) out.push(k); });
+    return out;
+  }
+  /* v9.6.0 ARCHIVE: old closed tasks (and their history, files, reminders…) stay in the Google Sheet but are not
+     kept on this device, so the app stays fast. Their ids are remembered (IndexedDB) so they are not deleted
+     from the Sheet and not downloaded again. A task that is reopened / changed by someone comes back. */
+  let archIds = {};
+  const archReady = (window.taskooKV ? window.taskooKV.get('archIds').then(v => { if (v && typeof v === 'object') archIds = v; }) : Promise.resolve()).catch(() => {});
+  const isArch = (tbl, id) => !!(archIds[tbl] && archIds[tbl][id]);
+  let archTimer = null;
+  function saveArch() { if (!window.taskooKV || archTimer) return; archTimer = setTimeout(() => { archTimer = null; window.taskooKV.putMany({ archIds }).catch(() => {}); }, 500); }
+  const archivedSkip = (tbl, id, obj) => {
+    const a = archIds[tbl] && archIds[tbl][id]; if (!a) return false;
+    if (tbl === 'Tasks' && obj && (!isClosed(obj) || Number(obj.updatedAt || 0) > a)) {
+      delete archIds[tbl][id];
+      // bring back its history, files… on the next sync
+      Object.keys(ARCH_CHILD).forEach(ct => { const m = archIds[ct]; if (!m) return; Object.keys(m).forEach(cid => { if (m[cid] === id) delete m[cid]; }); local.maxU = local.maxU || {}; local.maxU[ct] = 0; });
+      saveArch(); return false;
+    }
+    return true;
+  };
+  const ARCH_CHILD = { SubTasks: 'subtasks', TaskHistory: 'taskHistory', Attachments: 'attachments', Reminders: 'reminderHistory', DeadlineChanges: 'timelineHistory' };
+  /** archives closed tasks older than N days that are already saved in the Sheet */
+  function runArchive(force) {
+    const days = Number(appData.settings.archiveDays || 0);
+    if (!days || !isConfigured() || !local.lastSync) return 0;
+    if (!force && local.archiveAt && Date.now() - local.archiveAt < 6 * 3600000) return 0;
+    local.archiveAt = Date.now();
+    const cut = Date.now() - days * 86400000, hsT = local.hashes.Tasks || {};
+    // v9.6.0: notifications and alerts older than 60 days are only kept in the Sheet
+    const oldCut = Date.now() - 60 * 86400000; let trimmed = 0;
+    [['Notifications', 'notifications'], ['AlertLog', 'alertLog']].forEach(([tbl, key]) => {
+      const hs = local.hashes[tbl] || {}; const list = appData[key] || [];
+      const keep = list.filter(o => { const ts = Number(o && (o.createdAt || o.at) || 0); if (ts && ts < oldCut && hs[String(o.id)] === quickHash(stripPreviewJson(o))) { (archIds[tbl] = archIds[tbl] || {})[String(o.id)] = 'old'; delete hs[String(o.id)]; trimmed++; return false; } return true; });
+      if (keep.length !== list.length) appData[key] = keep;
+    });
+    if (trimmed) { saveArch(); saveData(); }
+    const old = appData.tasks.filter(t => isClosed(t) && Number(t.completedAt || t.updatedAt || t.createdAt || 0) < cut && Number(t.updatedAt || 0) < cut
+      && hsT[t.TASK_ID] === quickHash(stripPreviewJson(t))); // only what the Sheet already has
+    if (!old.length) { window.saveLocal(); return 0; }
+    const ids = new Set(old.map(t => String(t.TASK_ID))), now = Date.now();
+    const mark = (tbl, id, val) => { (archIds[tbl] = archIds[tbl] || {})[id] = val || now; if (local.hashes[tbl]) delete local.hashes[tbl][id]; if (syncBase[tbl]) delete syncBase[tbl][id]; };
+    ids.forEach(id => mark('Tasks', id));
+    appData.tasks = appData.tasks.filter(t => !ids.has(String(t.TASK_ID)));
+    Object.keys(ARCH_CHILD).forEach(tbl => {
+      const key = ARCH_CHILD[tbl], list = appData[key] || [], hs = local.hashes[tbl] || {};
+      const keep = [];
+      list.forEach(o => { if (o && ids.has(String(o.taskId)) && hs[String(o.id)] === quickHash(stripPreviewJson(o))) mark(tbl, String(o.id), String(o.taskId)); else keep.push(o); });
+      appData[key] = keep;
+    });
+    saveArch(); saveBase(); window.saveLocal(); saveData();
+    addLog('SETTINGS', `Archived ${old.length} closed task${old.length > 1 ? 's' : ''} older than ${days} days (kept in the Google Sheet)`);
+    return old.length;
+  }
+  function archiveCount() { return Object.keys(archIds.Tasks || {}).length; }
+  function restoreArchive() { archIds = {}; saveArch(); local.archiveAt = Date.now(); window.saveLocal(); return syncNow({ manual: true }); }
+  window.taskooArchive = { run: runArchive, count: archiveCount, restore: restoreArchive };
+  let coldOk = false;
   function syncNow(opts) {
+    // v9.6.0: wait until the big lists are read back from IndexedDB (else they would look deleted)
+    if (!coldOk) return Promise.all([window.__coldReady || Promise.resolve(), baseReady, archReady]).then(() => {
+      coldOk = true;
+      // v9.6.0: big lists missing on this device → pull them again instead of deleting them in the Sheet
+      const T = { taskHistory: 'TaskHistory', logs: 'Logs', alertLog: 'AlertLog', notifications: 'Notifications', chat: 'Chat', formVersions: 'FormVersions', reminderHistory: 'Reminders', timelineHistory: 'DeadlineChanges', trash: 'Trash', attachments: 'Attachments' };
+      (window.__coldLost || []).forEach(k => { const n = T[k]; if (!n) return; delete local.hashes[n]; if (local.maxU) delete local.maxU[n]; delete local.tableVersions[n]; console.warn('TASKOO: re-downloading ' + n); });
+      window.__coldLost = []; window.saveLocal();
+      return syncNow(opts);
+    });
     if (currentSync) {
       if (!queuedSync) queuedSync = currentSync.then(() => { queuedSync = null; return syncNow(opts); });
       return queuedSync;
@@ -253,11 +332,19 @@
       tbl.list.forEach(o => {
         const id = String(o[tbl.idKey]); ids.add(id);
         const json = stripPreviewJson(o); const h = quickHash(json); sh[id] = h;
-        if (opts.full || hs[id] !== h) upserts.push({ _id: id, _u: now, _json: json, cells: rowFor(tbl, o) });
+        if (opts.full || hs[id] !== h) {
+          const up = { _id: id, _u: now, _json: json, cells: rowFor(tbl, o) };
+          const b = MERGE_TABLES.includes(tbl.name) && syncBase[tbl.name] && syncBase[tbl.name][id];
+          if (b && !opts.full) { try { const chg = changedKeys(JSON.parse(json), b); if (chg.length) up.chg = chg; } catch (e) {} }
+          upserts.push(up);
+        }
       });
-      const deletes = Object.keys(hs).filter(id => !ids.has(id));
+      const deletes = Object.keys(hs).filter(id => !ids.has(id) && !isArch(tbl.name, id));
       const since = opts.manual || opts.full ? '' : (local.tableVersions[tbl.name] || '');
-      return { name: tbl.name, mode: 'merge', headers, upserts, deletes, since, editable: !!tbl.editable };
+      // v9.6.0 SPEED: ask only for rows changed since the last pull (server time); a manual sync gets everything
+      local.maxU = local.maxU || {};
+      const sinceU = opts.manual || opts.full || !Object.keys(hs).length ? 0 : Number(local.maxU[tbl.name] || 0);
+      return { name: tbl.name, mode: 'merge', headers, upserts, deletes, since, sinceU, editable: !!tbl.editable };
     });
     return callScript({ action: 'sync', tables: payloadTables })
       .then(res => {
@@ -267,6 +354,7 @@
           const r = res.tables[n];
           local.tabCounts[n] = (r.count !== undefined ? r.count : (r.rows || []).length);
           if (r.version) local.tableVersions[n] = r.version;
+          if (r.maxU !== undefined) { local.maxU = local.maxU || {}; local.maxU[n] = r.needFull ? 0 : Number(r.maxU) || 0; }
           if (r.url) local.files[n] = r.url;
         });
         tables.forEach(t => { local.syncedHeaders[t.name] = t.cols.map(c => c[0]); });
@@ -284,6 +372,7 @@
         syncing = false; dirtyMemo.at = 0; refreshSyncBadges();
         if (opts.manual && syncState.status === 'ok') showToast('Synced with Google Sheets ✓', 'success');
         if (syncState.status === 'ok' && typeof window.onSynced === 'function') { try { window.onSynced(); } catch (e) {} }
+        if (syncState.status === 'ok') { try { runArchive(false); } catch (e) { console.error('archive', e); } }
         if (!document.querySelector('#modal-root .modal-box') && !window.isTyping()) render();
       });
   }
@@ -296,18 +385,30 @@
       if (tbl.mode !== 'merge') return;
       const r = remote[tbl.name];
       if (!r || !Array.isArray(r.rows)) return;
-      if (firstPull && !r.rows.length) return; // empty tab: local data will be pushed next
+      if (firstPull && !(r.delta ? r.ids || [] : r.rows).length) return; // empty tab: local data will be pushed next
       const sent = sentHashes[tbl.name] || {};
+      const useBase = MERGE_TABLES.includes(tbl.name); const base = useBase ? (syncBase[tbl.name] = syncBase[tbl.name] || {}) : null;
+      const mergedIds = new Set(r.merged || []);
       // v9.4.0: use the LIVE list — a delete made while the request was in flight replaces the array
       const live = tbl.collection && tbl.collection !== 'settings' && tbl.collection !== 'formRecords' && Array.isArray(appData[tbl.collection]) ? appData[tbl.collection] : null;
       const localList = live || tbl.list;
       const goneIds = [];
       const localById = new Map(localList.map(o => [String(o[tbl.idKey]), o]));
       const out = []; const seen = new Set();
+      // v9.6.0 delta reply: rows not sent are unchanged → keep the local copy
+      if (r.delta && Array.isArray(r.ids)) {
+        const inDelta = new Set(r.rows.map(x => String(x._id)));
+        r.ids.forEach(rid => {
+          const id = String(rid); if (inDelta.has(id)) return;
+          const lo = localById.get(id); seen.add(id);
+          if (lo) out.push(lo); else if (!isArch(tbl.name, id) && sent[id] === undefined) r.needFull = true; // missing here: get everything next time
+        });
+      }
       r.rows.forEach(row => {
         const id = String(row._id);
         seen.add(id);
         const lo = localById.get(id);
+        if (!lo && isArch(tbl.name, id)) { let ob = null; try { ob = JSON.parse(row._json); } catch (e) {} if (archivedSkip(tbl.name, id, ob)) return; }
         // v9.4.0: deleted locally while the request was in flight -> stay deleted (the next sync sends the delete)
         if (!lo && sent[id] !== undefined && !firstPull) { goneIds.push(id); return; }
         // changed locally while the request was in flight -> keep local
@@ -316,7 +417,8 @@
         try { obj = row._json ? JSON.parse(row._json) : null; } catch (e) { obj = null; }
         if (!obj) {
           if (!lo) return; obj = lo;
-        }
+        } else if (useBase) { try { base[id] = JSON.parse(row._json); } catch (e) {} } // what the Sheet has now
+        if (mergedIds.has(id)) (keepStatus[tbl.name] = keepStatus[tbl.name] || new Set()).add(id); // server merged fields → rewrite its Sheet cells
         if (tbl.name === 'Tasks' && lo && (lo.receipts || obj.receipts)) {
           const merged = Object.assign({}, obj.receipts || {});
           Object.keys(lo.receipts || {}).forEach(k => {
@@ -377,6 +479,7 @@
       }
       const hs = {};
       out.forEach(o => { hs[String(o[tbl.idKey])] = quickHash(stripPreviewJson(o)); });
+      if (useBase) { const keep = new Set(out.map(o => String(o[tbl.idKey]))); Object.keys(base).forEach(id => { if (!keep.has(id)) delete base[id]; }); saveBase(); }
       goneIds.forEach(id => { hs[id] = 'deleted'; }); // keeps the id known, so the next sync sends its delete
       if (keepStatus[tbl.name]) keepStatus[tbl.name].forEach(id => { hs[id] = 'resend'; }); // v9.5.7: push the kept status
       local.hashes[tbl.name] = hs;

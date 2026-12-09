@@ -443,7 +443,7 @@
     const list = filteredQuotes(); b.innerHTML = countLine(list) + body(list);
   }
   /* export / print */
-  const csvCell = v => { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csvCell = v => { v = String(v === null || v === undefined ? '' : v); v = /^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v) ? "'" + v : v; /* v9.6.0: no Excel formulas */ return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function quotesCsv(list) {
     const rows = [['RATE_QUOTE_ID', 'DATE_TIME', 'PURPOSE', 'SALES_PERSON', 'SALES_PERSON_NAME', 'SEGMENT', 'DEPARTMENT', 'NOTES', 'TAG', 'VALID_DATE', 'STATUS', 'WHATSAPP_SENT', 'CREATED_BY']];
     list.forEach(q => rows.push([q.no, dmyTime(q.dateTime), q.purpose, salesName(q), salesFull(q), q.segment, q.department, q.notes, q.tag, dmy(q.validDate), ST_LBL[stKey(q)], (q.shares || []).length, creatorName(q)]));

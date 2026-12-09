@@ -1,0 +1,160 @@
+/* TASKOO v9.6.0 — ext-sec.js
+   Security: device approval (checked by the Apps Script server with an Admin PIN), a secret per device,
+   Drive sharing setting for new uploads, and a notice when this device is waiting for approval / blocked. */
+(function () {
+  'use strict';
+  const E = escapeHtml;
+  const S = () => appData.settings;
+  const stopEv = e => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+  const canAdmin = () => { try { return window.isFullAccess && state.currentUserId && isFullAccess(); } catch (e) { return false; } };
+
+  /* ---- secret of this device (never in the Device code, backups or the Sheet) ---- */
+  const DK = 'taskoo_devkey';
+  function devKey() {
+    let k = ''; try { k = localStorage.getItem(DK) || ''; } catch (e) {}
+    if (k.length < 32) {
+      const a = new Uint8Array(24); crypto.getRandomValues(a);
+      k = Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem(DK, k); } catch (e) {}
+    }
+    return k;
+  }
+  window.taskooDevKey = devKey;
+
+  /* ---- what the server said about this device ---- */
+  let gate = '', devState = null, list = null, listErr = '', lastToast = 0, busy = false;
+  const GATE_TXT = {
+    DEVICE_PENDING: '⏳ This device is waiting for Admin approval. Data will sync after the Admin approves it.',
+    DEVICE_BLOCKED: '⛔ This device was blocked by the Admin. Data does not sync.',
+    DEVICE_KEY_CHANGED: '🔑 This device was set up again. Ask the Admin to press "Reset" for it, then approve it.',
+    DEVICE_UNKNOWN: '⚠ Please update the TASKOO app on this device.'
+  };
+  window.taskooDeviceGate = function (err, device) {
+    if (device) devState = device;
+    const was = gate; gate = /^DEVICE_[A-Z_]+/.test(err || '') ? err.match(/^DEVICE_[A-Z_]+/)[0] : '';
+    if (gate && Date.now() - lastToast > 5 * 60000) { lastToast = Date.now(); showToast(GATE_TXT[gate] || err, 'error'); }
+    if (was !== gate && state.screen === 'app-settings') render();
+  };
+
+  const ago = ms => { if (!ms) return '—'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+  const badge = s => s === 'approved' ? '<span class="badge badge-emerald">Approved</span>' : s === 'blocked' ? '<span class="badge" style="background:rgba(239,68,68,.15);color:#ef4444;">Blocked</span>' : '<span class="badge" style="background:rgba(245,158,11,.15);color:#f59e0b;">Waiting</span>';
+
+  function refresh() {
+    if (busy || !window.isSyncConfigured || !isSyncConfigured()) return Promise.resolve();
+    busy = true; listErr = '';
+    return window.callScript({ action: 'devlist' })
+      .then(j => { list = j; })
+      .catch(err => { listErr = /Unknown action/i.test(err.message) ? 'Update Code.gs in Apps Script to v9.6.0 (Deploy → Manage deployments → New version) to use device approval.' : err.message; })
+      .finally(() => { busy = false; if (state.screen === 'app-settings') render(); });
+  }
+
+  /* ---- Admin PIN prompt ---- */
+  let pinCache = { pin: '', at: 0 }, pending = null;
+  function askPin(title, mode, cb) { // mode: 'pin' | 'new' (set the first PIN) | 'change'
+    if (mode === 'pin' && pinCache.pin && Date.now() - pinCache.at < 10 * 60000) return cb(pinCache.pin);
+    pending = { cb, mode };
+    openModal(title, `<form id="sec-pin-form" class="stack">
+        ${mode !== 'new' ? '<div><label class="label">Admin PIN</label><input name="pin" type="password" class="input" required autocomplete="off"/></div>' : ''}
+        ${mode !== 'pin' ? `<div class="hint">The Admin PIN is checked on the Google server. Keep it private: whoever knows it can approve devices. 6–32 characters.</div>
+          <div class="grid-2"><input name="newPin" type="password" class="input" placeholder="New Admin PIN" minlength="6" maxlength="32" required autocomplete="new-password"/>
+          <input name="confirm" type="password" class="input" placeholder="Confirm PIN" minlength="6" maxlength="32" required autocomplete="new-password"/></div>` : ''}
+        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">OK</button></div>
+      </form>`);
+  }
+  document.addEventListener('submit', e => {
+    if (!e.target || e.target.id !== 'sec-pin-form' || !pending) return;
+    stopEv(e);
+    const fd = new FormData(e.target); const pin = String(fd.get('pin') || ''), np = String(fd.get('newPin') || ''), cf = String(fd.get('confirm') || '');
+    if (pending.mode !== 'pin') { if (!/^\S{6,32}$/.test(np)) return showToast('Admin PIN: 6 to 32 characters, no spaces.', 'error'); if (np !== cf) return showToast('PINs do not match.', 'error'); }
+    const p = pending; pending = null; closeModal(); p.cb(pin, np);
+  }, true);
+
+  function admin(op, extra, okMsg) {
+    const run = (pin, newPin) => window.callScript(Object.assign({ action: 'devadmin', op, pin, newPin }, extra || {}))
+      .then(j => { if (pin) pinCache = { pin, at: Date.now() }; if (newPin) pinCache = { pin: newPin, at: Date.now() }; list = j; addLog('SETTINGS', `Device approval: ${op}${extra && extra.id ? ' ' + extra.id : ''}`); showToast(okMsg || 'Done ✓', 'success'); render(); window.syncNow && setTimeout(() => window.syncNow(), 500); })
+      .catch(err => { if (/PIN/i.test(err.message)) pinCache = { pin: '', at: 0 }; showToast(err.message, 'error'); });
+    if (op === 'lockon' && list && !list.pin) return askPin('🔒 Turn on device approval · set Admin PIN', 'new', run);
+    if (op === 'setpin') return askPin('🔑 Change Admin PIN', 'change', run);
+    askPin('🔒 Admin PIN', 'pin', pin => run(pin));
+  }
+
+  /* ---- Settings › Google Sheet card ---- */
+  window.taskooSecCard = function (can) {
+    if (!canAdmin()) return gate ? `<div class="card" style="border-color:#f59e0b;">${E(GATE_TXT[gate] || gate)}</div>` : '';
+    if (list === null && !busy && !listErr && window.isSyncConfigured && isSyncConfigured()) setTimeout(refresh, 0);
+    const me = (window.deviceIdentity && deviceIdentity().id) || '';
+    const on = list && list.lock;
+    const dis = can ? '' : 'disabled';
+    const rows = (list && list.devices || []).map(d => `<tr>
+        <td style="min-width:0;"><b>${E(d.name || d.id)}</b>${d.id === me ? ' <span class="badge badge-gray">this device</span>' : ''}<div class="hint mono" style="font-size:10px;">${E(d.id)}${d.hasKey ? '' : ' · old app'}</div></td>
+        <td class="hint">${E(d.by || '—')}<div style="font-size:10px;">${E(ago(d.last))}</div></td>
+        <td>${badge(d.status)}</td>
+        <td style="white-space:nowrap;text-align:right;">
+          ${d.status !== 'approved' ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:10.5px;" data-sec-op="approve" data-id="${E(d.id)}" ${dis}>✓ Approve</button>` : ''}
+          ${d.status !== 'blocked' && d.id !== me ? `<button class="btn btn-ghost" style="padding:3px 8px;font-size:10.5px;color:#ef4444;" data-sec-op="block" data-id="${E(d.id)}" ${dis}>⛔ Block</button>` : ''}
+          <button class="btn btn-ghost" style="padding:3px 8px;font-size:10.5px;" data-sec-op="reset" data-id="${E(d.id)}" title="Forget this device's secret: it must be approved again" ${dis}>↺</button>
+          ${d.id !== me ? `<button class="btn btn-ghost" style="padding:3px 8px;font-size:10.5px;" data-sec-op="remove" data-id="${E(d.id)}" title="Remove from the list" ${dis}>🗑</button>` : ''}
+        </td></tr>`).join('');
+    return `<div class="card stack-sm" data-sec-card>
+      <div class="row-between"><div><b>🔒 Device approval</b> ${list ? (on ? '<span class="badge badge-emerald">ON</span>' : '<span class="badge badge-gray">OFF</span>') : ''}
+        <div class="hint">When ON, a new phone or PC (even with the Device code) cannot read or change data until you approve it here. A lost phone can be blocked. Checked on the Google server with your Admin PIN.</div></div>
+        <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;" data-sec-op="refresh">${busy ? '…' : '↻'}</button></div>
+      ${gate ? `<div class="hint" style="color:#f59e0b;font-weight:700;">${E(GATE_TXT[gate] || gate)}</div>` : ''}
+      ${listErr ? `<div class="hint" style="color:#ef4444;">⚠ ${E(listErr)}</div>` : ''}
+      ${list ? `<div class="row" style="gap:6px;flex-wrap:wrap;">
+          ${on ? `<button class="btn btn-ghost" data-sec-op="lockoff" ${dis}>Turn OFF</button>` : `<button class="btn btn-primary" data-sec-op="lockon" ${dis}>🔒 Turn ON</button>`}
+          ${list.pin ? `<button class="btn btn-ghost" data-sec-op="setpin" ${dis}>🔑 Change Admin PIN</button>` : ''}
+        </div>
+        ${on ? '' : '<div class="hint">Turning ON keeps every device used in the last 30 days approved; older ones must be approved again.</div>'}
+        <table class="tbl" style="font-size:11.5px;">${rows || '<tr><td class="hint">No devices yet.</td></tr>'}</table>` : (busy ? '<div class="hint">Loading devices…</div>' : '')}
+      <div class="set-row"><span>📎 New uploaded files on Google Drive</span><select class="select" data-sec-share style="width:auto;padding:4px 8px;" ${dis}>
+        <option value="link" ${S().driveShare !== 'private' ? 'selected' : ''}>Anyone with the link can view</option>
+        <option value="private" ${S().driveShare === 'private' ? 'selected' : ''}>Private (only via TASKOO / Drive owner)</option></select></div>
+      <div class="hint">Private is safer, but a Drive link sent on WhatsApp will not open for people outside your Google account. Files already uploaded keep their sharing.</div>
+    </div>
+    ${speedCard(can)}`;
+  };
+  /* ---- ⚡ Speed: archive old closed tasks (kept in the Google Sheet) ---- */
+  function speedCard(can) {
+    const dis = can ? '' : 'disabled'; const A = window.taskooArchive; const st = window.taskooStorageInfo ? taskooStorageInfo() : {};
+    const days = Number(S().archiveDays || 0);
+    return `<div class="card stack-sm">
+      <b>⚡ Speed · archive old tasks</b>
+      <div class="hint">Completed / cancelled tasks older than the days below (with their history and files list) are kept only in the Google Sheet, not on every phone. The app stays fast with many years of tasks. A task that someone reopens comes back by itself. Notifications and alerts older than 60 days are archived too.</div>
+      <div class="set-row"><span>Archive closed tasks older than</span><select class="select" data-sec-arch style="width:auto;padding:4px 8px;" ${dis}>
+        ${[[0, 'Off (keep all)'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [180, '180 days'], [365, '1 year']].map(([d, l]) => `<option value="${d}" ${days === d ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-ghost" data-sec-op="archnow" ${days && can ? '' : 'disabled'}>🗄 Archive now</button>
+        <button class="btn btn-ghost" data-sec-op="archback" ${A && A.count() ? '' : 'disabled'}>↩ Bring back archived (${A ? A.count() : 0})</button>
+      </div>
+      <div class="hint">On this device: ${appData.tasks.length} tasks · storage: ${st.coldMode ? 'IndexedDB (no size limit) + ' + (st.hotKB || 0) + ' KB' : (st.hotKB || 0) + ' KB (moves to IndexedDB by itself when large)'}</div>
+    </div>`;
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-sec-op]'); if (!b) return;
+    stopEv(e); if (!canAdmin()) return;
+    const op = b.dataset.secOp, id = b.dataset.id;
+    if (op === 'refresh') return refresh();
+    if (op === 'archnow') { const n = window.taskooArchive.run(true); showToast(n ? `Archived ${n} task${n > 1 ? 's' : ''} ✓ (kept in the Google Sheet)` : 'Nothing to archive (only closed tasks already saved in the Sheet).', n ? 'success' : 'info'); render(); return; }
+    if (op === 'archback') { showToast('Bringing back archived tasks…', 'info'); window.taskooArchive.restore().then(() => render()); return; }
+    const ask = { remove: 'Remove this device from the list? If it is used again it shows up again (waiting for approval).', lockoff: 'Turn device approval OFF? Every device with the Device code can then use the data.' }[op];
+    if (ask && !b.dataset.ok) {
+      return openModal('Please confirm', `<div class="stack"><div>${E(ask)}</div><div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button>
+        <button type="button" class="btn btn-primary" data-sec-op="${E(op)}" ${id ? `data-id="${E(id)}"` : ''} data-ok="1">Yes</button></div></div>`);
+    }
+    if (b.dataset.ok) closeModal();
+    const msg = { approve: 'Device approved ✓', block: 'Device blocked ⛔', reset: 'Device reset: it must be approved again', remove: 'Device removed', lockon: 'Device approval is ON 🔒', lockoff: 'Device approval is OFF', setpin: 'Admin PIN changed ✓' }[op];
+    admin(op, id ? { id } : null, msg);
+  }, true);
+  document.addEventListener('change', e => {
+    const el = e.target; if (!el || !el.matches || !el.matches('[data-sec-arch]') || !canAdmin()) return;
+    S().archiveDays = Number(el.value) || 0; addLog('SETTINGS', `Archive closed tasks older than: ${S().archiveDays || 'off'}`); saveData(); render();
+  }, true);
+  document.addEventListener('change', e => {
+    const el = e.target; if (!el || !el.matches || !el.matches('[data-sec-share]')) return;
+    if (!canAdmin()) return;
+    S().driveShare = el.value === 'private' ? 'private' : 'link';
+    addLog('SETTINGS', `Drive sharing for new files: ${S().driveShare}`); saveData(); showToast('Saved ✓', 'success');
+  }, true);
+})();
