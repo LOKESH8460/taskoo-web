@@ -9,7 +9,7 @@
   const me = () => getCurrentUser();
   const DAY = 86400000;
   const SEG = () => window.taskooSegments;
-  const R = () => (state.rep = state.rep || { range: '30d', from: '', to: '', seg: 'ALL', dept: 'ALL', user: 'ALL', sort: { t: 'user', k: 'total', d: -1 }, trend: 30 });
+  const R = () => (state.rep = state.rep || { range: '30d', from: '', to: '', seg: 'ALL', dept: 'ALL', user: 'ALL', status: 'ALL', prio: 'ALL', creator: 'ALL', q: '', sort: { t: 'user', k: 'total', d: -1 }, trend: 30 });
 
   const css = document.createElement('style');
   css.textContent = `
@@ -41,6 +41,18 @@
   .rep-stack span{display:block;height:100%}
   .rep-scroll{overflow-x:auto}
   .rep-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px}
+  .rep-tr-wrap{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:10px}
+  .rep-tr{border-collapse:collapse;font-size:12px;min-width:100%}
+  .rep-tr th{position:sticky;top:0;z-index:1;background:var(--bg-input);font-size:10.5px;color:var(--text-muted);font-weight:700;text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+  .rep-tr td{padding:6px 8px;border-bottom:1px solid var(--border-subtle);white-space:nowrap;vertical-align:top}
+  .rep-tr td.wrap{white-space:normal;min-width:180px;max-width:320px}
+  .rep-tr tbody tr{cursor:pointer}
+  .rep-tr tbody tr:hover td{background:rgba(148,163,184,.08)}
+  .rep-cols{position:relative}
+  .rep-cols>summary{list-style:none}
+  .rep-cols>summary::-webkit-details-marker{display:none}
+  .rep-cols-p{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:var(--bg-card,#1E293B);border:1px solid var(--border);border-radius:10px;padding:8px 10px;box-shadow:0 10px 26px rgba(0,0,0,.3);max-height:360px;overflow:auto;min-width:220px;display:flex;flex-direction:column;gap:3px}
+  .rep-cols-p label{display:flex;gap:7px;align-items:center;font-size:12px;cursor:pointer;white-space:nowrap}
   .rep-pill i{width:9px;height:9px;border-radius:50%;display:inline-block}
   `;
   document.head.appendChild(css);
@@ -75,6 +87,11 @@
       if (r.seg !== 'ALL' && t.SEGMENT !== r.seg && !(segDepts && segDepts.length && !t.SEGMENT && segDepts.includes(t.GROUP))) return false;
       if (r.dept !== 'ALL' && t.GROUP !== r.dept) return false;
       if (r.user !== 'ALL' && !assignees(t).includes(r.user)) return false;
+      // v9.5.7: more filters (used by the KPIs, tables, task report and every export)
+      if (r.status && r.status !== 'ALL' && (r.status === 'OPEN' ? closed(t) : r.status === 'OVERDUE' ? !overdue(t) : t.STATUS !== r.status)) return false;
+      if (r.prio && r.prio !== 'ALL' && t.PRIORITY !== r.prio) return false;
+      if (r.creator && r.creator !== 'ALL' && t.CREATE_BY !== r.creator) return false;
+      if (r.q) { const q = r.q.toLowerCase(); if (!Object.keys(t).some(k => typeof t[k] === 'string' && t[k].toLowerCase().includes(q))) return false; }
       return true;
     });
   }
@@ -169,6 +186,10 @@
     const segs = S ? S.all() : [];
     const depts = r.seg !== 'ALL' && S && S.groupsOf(r.seg).length ? S.groupsOf(r.seg) : allGroups();
     const people = [...new Set(scopeTasks().flatMap(assignees))].sort();
+    const fopt = k => { const pf = window.getPrimaryForm && getPrimaryForm(); const f = pf && pf.fields.find(x => x.key === k); return String((f && f.options) || '').split(',').map(x => x.trim()).filter(Boolean); };
+    const statuses = [...new Set(fopt('STATUS').concat(scopeTasks().map(t => t.STATUS)).filter(Boolean))];
+    const prios = [...new Set(fopt('PRIORITY').concat(scopeTasks().map(t => t.PRIORITY)).filter(Boolean))];
+    const creators = [...new Set(scopeTasks().map(t => t.CREATE_BY).filter(Boolean))].sort();
     const ranges = [['today', 'Today'], ['7d', 'Last 7 days'], ['week', 'This week'], ['month', 'This month'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['all', 'All time'], ['custom', 'Custom…']];
     const sel = (key, list, allLbl) => `<select data-rep-f="${key}" class="${r[key] !== 'ALL' ? 'on' : ''}"><option value="ALL">${allLbl}</option>${list.map(v => `<option ${r[key] === v ? 'selected' : ''}>${E(v)}</option>`).join('')}</select>`;
     return `<div class="rep-filters">
@@ -177,7 +198,11 @@
       ${segs.length ? sel('seg', segs, '🧩 All segments') : ''}
       ${sel('dept', depts, '🏷 All departments')}
       ${sel('user', people, '👤 Everyone')}
-      ${r.seg !== 'ALL' || r.dept !== 'ALL' || r.user !== 'ALL' || r.range !== '30d' ? '<button type="button" class="btn btn-ghost" data-action="rep-reset" style="padding:5px 10px;font-size:11.5px;">✕ Reset</button>' : ''}
+      <select data-rep-f="status" class="${r.status !== 'ALL' ? 'on' : ''}">${[['ALL', '🔘 Any status'], ['OPEN', 'Open (not done)'], ['OVERDUE', '⚠ Overdue']].concat(statuses.map(x => [x, x])).map(([v, l]) => `<option value="${E(v)}" ${r.status === v ? 'selected' : ''}>${E(l)}</option>`).join('')}</select>
+      ${prios.length ? sel('prio', prios, '⚑ Any priority') : ''}
+      ${sel('creator', creators, '✍ Any creator')}
+      <input type="search" data-rep-f="q" value="${E(r.q || '')}" placeholder="🔍 Search tasks…" style="min-width:150px;"/>
+      ${r.seg !== 'ALL' || r.dept !== 'ALL' || r.user !== 'ALL' || r.status !== 'ALL' || r.prio !== 'ALL' || r.creator !== 'ALL' || r.q || r.range !== '30d' ? '<button type="button" class="btn btn-ghost" data-action="rep-reset" style="padding:5px 10px;font-size:11.5px;">✕ Reset</button>' : ''}
     </div>`;
   }
   function renderReport() {
@@ -198,7 +223,7 @@
         <div class="row-between" style="gap:8px;flex-wrap:wrap;">
           <div><b style="font-size:15px;">📊 Dashboard &amp; Reports</b><div class="hint">${E(rangeTxt)} · ${full ? 'All departments' : 'Your tasks &amp; departments'} · ${list.length} task(s)</div></div>
           <div class="row" style="gap:6px;flex-wrap:wrap;">
-            ${hasPerm('REPORT_EXPORT') ? `<button type="button" class="btn btn-ghost" data-action="rep-csv" style="padding:6px 10px;font-size:11.5px;">⬇ Tasks CSV</button><button type="button" class="btn btn-ghost" data-action="rep-csv-sum" style="padding:6px 10px;font-size:11.5px;">⬇ Summary CSV</button>` : '<span class="badge badge-gray">Export restricted</span>'}
+            ${hasPerm('REPORT_EXPORT') ? `<button type="button" class="btn btn-ghost" data-action="rep-csv" style="padding:6px 10px;font-size:11.5px;">⬇ Task report (all fields)</button><button type="button" class="btn btn-ghost" data-action="rep-csv-sum" style="padding:6px 10px;font-size:11.5px;">⬇ Summary CSV</button>` : '<span class="badge badge-gray">Export restricted</span>'}
             ${hasPerm('PRINT') ? '<button type="button" class="btn btn-ghost" data-action="rep-print" style="padding:6px 10px;font-size:11.5px;">🖨 Print report</button>' : ''}
             ${hasPerm('REPORT_CONFIG') ? '<button type="button" class="btn btn-ghost" data-action="go-users" style="padding:6px 10px;font-size:11.5px;">🔐 Permissions</button>' : ''}
           </div>
@@ -231,6 +256,7 @@
       ${segRows.some(x => x.name !== '—') ? `<div class="card stack-sm"><b style="font-size:13px;">🧩 Segment-wise performance</b>${table('seg', segRows, 'Segment')}</div>` : ''}
       <div class="card stack-sm"><b style="font-size:13px;">🏷 Department-wise performance</b>${table('dept', deptRows, 'Department')}</div>
       <div class="card stack-sm"><b style="font-size:13px;">👤 Person-wise performance</b><div class="hint" style="font-size:10.5px;">A task assigned to several people counts for each of them. Tap a row to open those tasks.</div>${table('user', userRows, 'Person')}</div>
+      ${taskReport(list)}
       ${(appData.mom || []).length ? `<div class="card stack-sm"><div class="row-between"><b style="font-size:13px;">📝 Meetings (MoM)</b><button type="button" class="btn btn-ghost" data-action="go-screen" data-screen="mom" style="padding:3px 9px;font-size:11px;">Open MoM ›</button></div>
         <div class="rep-kpis">${kpi('Meetings', moms.length, 'in range', '', '', '')}${kpi('Points', momPts, 'discussed', '', '', '')}${kpi('Tasks from MoM', momTasks, momPts ? Math.round(momTasks * 100 / momPts) + '% of points' : '', '', '', '')}${kpi('Open MoM', moms.filter(m => m.status !== 'DONE' && m.status !== 'CANCEL').length, 'not done', '', '', '')}</div></div>` : ''}
       <div class="hint" style="font-size:10.5px;text-align:center;">Range filters by task created date. On time = completed before its due date &amp; time. Avg time = created → completed.</div>
@@ -244,6 +270,80 @@
     const rows = [['TASK_NO', 'TASK', 'SEGMENT', 'DEPARTMENT', 'ASSIGN_TO', 'STATUS', 'PRIORITY', 'CREATED_BY', 'CREATED_IST', 'DUE_IST', 'COMPLETED_IST', 'OVERDUE', 'ON_TIME']];
     filtered().forEach(t => { const ot = doneOnTime(t); rows.push([t.TASK_, t.TASK, t.SEGMENT, t.GROUP, t.ASSIGN_TO, t.STATUS, t.PRIORITY, t.CREATE_BY, t.createdAt ? fmtIST(t.createdAt) : '', dueMs(t) ? fmtIST(dueMs(t)) : '', t.completedAt ? fmtIST(t.completedAt) : '', overdue(t) ? 'YES' : '', ot === null ? '' : ot ? 'YES' : 'NO']); });
     return csv(rows);
+  }
+  /* ---------- v9.5.7: Task report — every field, filter-wise export ---------- */
+  const fmtMs = ms => (ms ? fmtIST(ms) : '');
+  const dmyS = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? `${String(v).slice(8, 10)}/${String(v).slice(5, 7)}/${String(v).slice(0, 4)}` : String(v || ''));
+  /** all columns: Task No, every field of the task form (custom fields too), then the system columns */
+  function repCols() {
+    const pf = window.getPrimaryForm && getPrimaryForm();
+    const ff = ((pf && pf.fields) || []).filter(f => f.key && f.key !== 'TASK_').map(f => [f.key, f.label || f.key, t => { const v = t[f.key]; if (Array.isArray(v)) return v.join(', '); return f.type === 'date' ? dmyS(v) : (v === undefined || v === null ? '' : String(v)); }]);
+    const has = k => ff.some(x => x[0] === k);
+    const sys = [
+      ['CREATE_BY', 'Created by', t => t.CREATE_BY || ''],
+      ['_CREATED', 'Created (IST)', t => fmtMs(t.createdAt)],
+      ['_DUE', 'Due (IST)', t => fmtMs(dueMs(t))],
+      ['_STARTED', 'Started (IST)', t => fmtMs(t.startedAt)],
+      ['_COMPLETED', 'Completed (IST)', t => (t.STATUS === 'Completed' ? fmtMs(t.completedAt) : '')],
+      ['PROGRESS', 'Progress %', t => (t.PROGRESS === undefined || t.PROGRESS === '' ? '' : String(t.PROGRESS))],
+      ['REVIEW_STATUS', 'Review', t => t.REVIEW_STATUS || ''],
+      ['APPROVAL_STATUS', 'Approval', t => [t.APPROVAL_STATUS, t.APPROVER].filter(Boolean).join(' · ')],
+      ['_OVERDUE', 'Overdue', t => (overdue(t) ? 'YES' : '')],
+      ['_ONTIME', 'On time', t => { const o = doneOnTime(t); return o === null ? '' : o ? 'YES' : 'NO'; }],
+      ['_REVISED', 'Deadline revised', t => String(window.revisedCount ? revisedCount(t) : 0)],
+      ['_REMINDERS', 'Reminders', t => String(Number(t.reminderCount || 0))],
+      ['_SUBTASKS', 'Sub-tasks (done/total)', t => { const s = (appData.subtasks || []).filter(x => x.taskId === t.TASK_ID); return s.length ? `${s.filter(x => x.done).length}/${s.length}` : ''; }],
+      ['_FILES', 'Files', t => String((t.attachments || []).length || '')],
+      ['COMPLETION_REMARK', 'Completion remark', t => t.COMPLETION_REMARK || ''],
+      ['_LAST', 'Last activity', t => { const h = window.lastActivity && lastActivity(t); return h ? `${fmtIST(h.at)} · ${h.text}` : ''; }]
+    ].filter(c => !has(c[0]));
+    return [['TASK_', 'Task No', t => t.TASK_ || '']].concat(ff, sys);
+  }
+  const DEF_HIDE = ['WHATSAPP_LINK', 'ATT_GOOGLE_LINK', '_STARTED', 'APPROVAL_STATUS', '_SUBTASKS', '_FILES', 'COMPLETION_REMARK', 'REVIEW_STATUS'];
+  function shownCols() {
+    const u = me(); const hide = (u && u.prefs && Array.isArray(u.prefs.repHide)) ? u.prefs.repHide : DEF_HIDE;
+    return repCols().filter(c => !hide.includes(c[0]));
+  }
+  function taskReport(list) {
+    const all = repCols(); const cols = shownCols(); const keys = new Set(cols.map(c => c[0]));
+    const limit = state.repAll ? list.length : 200;
+    const stBadge = s => s === 'Completed' ? 'badge-emerald' : s === 'In Progress' ? 'badge-blue' : s === 'CANCEL' ? 'badge-red' : 'badge-amber';
+    return `<div class="card stack-sm" id="rep-tasks">
+      <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+        <div><b style="font-size:13px;">📋 Task report — all fields</b><div class="hint" style="font-size:10.5px;">${list.length} task(s) for the filters above · ${cols.length} of ${all.length} columns shown · export always has every column</div></div>
+        <span class="row" style="gap:6px;flex-wrap:wrap;">
+          <details class="rep-cols"><summary class="btn btn-ghost" style="padding:5px 10px;font-size:11.5px;">☰ Columns</summary><div class="rep-cols-p">
+            ${all.map(c => `<label><input type="checkbox" data-rep-col="${E(c[0])}" ${keys.has(c[0]) ? 'checked' : ''} ${c[0] === 'TASK_' ? 'disabled' : ''}/> ${E(c[1])}</label>`).join('')}
+            <div class="row" style="gap:6px;margin-top:6px;"><button type="button" class="btn btn-ghost" data-action="rep-cols-all" style="padding:3px 8px;font-size:11px;">All</button><button type="button" class="btn btn-ghost" data-action="rep-cols-def" style="padding:3px 8px;font-size:11px;">Default</button></div>
+          </div></details>
+          ${hasPerm('REPORT_EXPORT') ? '<button type="button" class="btn btn-primary" data-action="rep-csv" style="padding:5px 10px;font-size:11.5px;">⬇ Export report (Excel)</button>' : ''}
+          ${hasPerm('PRINT') ? '<button type="button" class="btn btn-ghost" data-action="rep-print-tasks" style="padding:5px 10px;font-size:11.5px;">🖨 Print</button>' : ''}
+        </span>
+      </div>
+      <div class="rep-tr-wrap"><table class="rep-tr"><thead><tr>${cols.map(c => `<th>${E(c[1])}</th>`).join('')}</tr></thead><tbody>
+        ${list.slice(0, limit).map(t => `<tr data-action="open-task" data-id="${E(t.TASK_ID)}">${cols.map(c => { const v = c[2](t); if (c[0] === 'STATUS') return `<td><span class="badge ${stBadge(v)}">${E(v)}</span></td>`; if (c[0] === 'TASK_') return `<td><b style="color:var(--rp-s1)">${E(v)}</b></td>`; if (c[0] === '_OVERDUE' && v) return '<td style="color:var(--rp-bad);font-weight:800;">⚠ YES</td>'; return `<td${/NOTE|TASK$|REMARK|_LAST/.test(c[0]) ? ' class="wrap"' : ''}>${E(v)}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="hint" style="text-align:center;padding:14px;">No tasks for these filters.</td></tr>`}
+      </tbody></table></div>
+      ${list.length > limit ? `<button type="button" class="btn btn-ghost" data-action="rep-show-all" style="font-size:12px;">Show all ${list.length} tasks</button>` : ''}
+    </div>`;
+  }
+  function fullCsv() {
+    const cols = repCols(); const rows = [cols.map(c => c[1])];
+    filtered().forEach(t => rows.push(cols.map(c => c[2](t))));
+    return csv(rows);
+  }
+  function printTasks() {
+    if (!hasPerm('PRINT')) return requirePerm('PRINT');
+    const list = filtered(); const cols = shownCols(); const r = R(); const [a, b] = rangeBounds();
+    const info = [r.range === 'all' ? 'All time' : dmy(a) + ' – ' + dmy(b), r.seg !== 'ALL' && 'Segment: ' + r.seg, r.dept !== 'ALL' && 'Department: ' + r.dept, r.user !== 'ALL' && 'Person: ' + r.user, r.status !== 'ALL' && 'Status: ' + r.status, r.prio !== 'ALL' && 'Priority: ' + r.prio, r.creator !== 'ALL' && 'Created by: ' + r.creator, r.q && 'Search: ' + r.q].filter(Boolean).join(' · ');
+    const html = `<div style="font-family:Arial,sans-serif;color:#111;"><h2 style="margin:0 0 4px;">TASKOO — Task Report</h2>
+      <div style="font-size:11px;color:#555;">${E(info)} · ${list.length} task(s) · Printed ${E(fmtIST(Date.now()))} IST by ${E(me().fullName)}</div>
+      <table style="margin-top:10px;"><tr>${cols.map(c => `<th>${E(c[1])}</th>`).join('')}</tr>${list.map(t => `<tr>${cols.map(c => `<td>${E(c[2](t))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    addLog('PRINTED', 'Printed task report');
+    const full = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>TASKOO Task Report</title><style>@page{size:landscape}body{padding:12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #CBD5E1;padding:3px 5px;font-size:9.5px;text-align:left;vertical-align:top}th{background:#F1F5F9}</style></head><body>${html}</body></html>`;
+    if (window.AndroidBridge && AndroidBridge.print) { AndroidBridge.print(full, 'TASKOO Task Report'); return; }
+    const area = document.getElementById('print-area'); if (!area) return;
+    area.innerHTML = '<style>@page{size:landscape}</style>' + html;
+    try { window.print(); } catch (e) { showToast('Print failed', 'error'); }
   }
   function summaryCsv() {
     const list = filtered(); const rows = [['TYPE', 'NAME', 'TOTAL', 'OPEN', 'DONE', 'OVERDUE', 'DONE_%', 'ON_TIME_%', 'AVG_HOURS']];
@@ -278,7 +378,15 @@
   };
   function stopEv(e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
   document.addEventListener('change', e => {
-    const el = e.target; if (!el.dataset || !el.dataset.repF) return;
+    const el = e.target; if (!el.dataset) return;
+    if (el.dataset.repCol) { // v9.5.7: show / hide a task report column
+      stopEv(e); const u = me(); u.prefs = u.prefs || {};
+      const hide = new Set(Array.isArray(u.prefs.repHide) ? u.prefs.repHide : DEF_HIDE);
+      if (el.checked) hide.delete(el.dataset.repCol); else hide.add(el.dataset.repCol);
+      u.prefs.repHide = [...hide]; window.saveData(); render();
+      setTimeout(() => { const d = document.querySelector('.rep-cols'); if (d) d.open = true; }, 30); return;
+    }
+    if (!el.dataset.repF) return;
     stopEv(e); const r = R(); r[el.dataset.repF] = el.value;
     if (el.dataset.repF === 'seg') r.dept = 'ALL';
     if (el.dataset.repF === 'range' && el.value === 'custom' && !r.from) { r.from = istYmd(Date.now() - 29 * DAY); r.to = istYmd(Date.now()); }
@@ -290,7 +398,10 @@
     if (a === 'rep-reset') { state.rep = null; render(); return; }
     if (a === 'rep-trend') { r.trend = Number(b.dataset.val) || 30; render(); return; }
     if (a === 'rep-sort') { const k = b.dataset.k, t = b.dataset.t; r.sort = r.sort.t === t && r.sort.k === k ? { t, k, d: -r.sort.d } : { t, k, d: k === 'name' ? 1 : -1 }; render(); return; }
-    if (a === 'rep-csv') { if (!hasPerm('REPORT_EXPORT')) return requirePerm('REPORT_EXPORT'); downloadFile(`taskoo-tasks-${istYmd(Date.now())}.csv`, tasksCsv(), 'text/csv'); addLog('EXPORTED', 'Dashboard tasks CSV'); return; }
+    if (a === 'rep-csv') { if (!hasPerm('REPORT_EXPORT')) return requirePerm('REPORT_EXPORT'); downloadFile(`TASKOO-Task-Report-${istYmd(Date.now())}.csv`, fullCsv(), 'text/csv;charset=utf-8'); addLog('EXPORTED', `Task report (${filtered().length} tasks, all fields)`); return; }
+    if (a === 'rep-print-tasks') { printTasks(); return; }
+    if (a === 'rep-show-all') { state.repAll = true; render(); return; }
+    if (a === 'rep-cols-all' || a === 'rep-cols-def') { const u = me(); u.prefs = u.prefs || {}; u.prefs.repHide = a === 'rep-cols-all' ? [] : DEF_HIDE.slice(); window.saveData(); render(); setTimeout(() => { const d = document.querySelector('.rep-cols'); if (d) d.open = true; }, 30); return; }
     if (a === 'rep-csv-sum') { if (!hasPerm('REPORT_EXPORT')) return requirePerm('REPORT_EXPORT'); downloadFile(`taskoo-summary-${istYmd(Date.now())}.csv`, summaryCsv(), 'text/csv'); addLog('EXPORTED', 'Dashboard summary CSV'); return; }
     if (a === 'rep-print') { printReport(); return; }
     if (a === 'rep-drill') {

@@ -1615,7 +1615,9 @@
         const t = appData.tasks.find(x => x.TASK_ID === id);
         const u = me();
         if (!t || !u || (t.CREATE_BY !== u.fullName && u.role !== 'Developer')) return showToast('Only the task creator can mark it Completed.', 'error');
-        t.STATUS = 'Completed'; t.REVIEW_STATUS = 'Verified'; t.PROGRESS = 100; t.completedAt = Date.now(); t.updatedAt = Date.now();
+        if (t.STATUS === 'Completed') { showToast('This task is already Completed.', 'info'); render(); return; }
+        (window.__skipStatusHist = window.__skipStatusHist || new Set()).add(t.TASK_ID);
+        t.STATUS = 'Completed'; t.REVIEW_STATUS = 'Verified'; t.PROGRESS = 100; t.completedAt = Date.now(); t.statusAt = Date.now(); t.updatedAt = Date.now();
         if (typeof addTaskHistory === 'function') addTaskHistory(t, 'STATUS', `Verified & Completed by ${u.fullName}`, { newValue: 'Completed' });
         addLog('EDITED', `${t.TASK_} verified & completed by ${u.fullName}`);
         const who = (typeof assigneesOf === 'function' ? assigneesOf(t) : []).filter(a => a && a !== u.fullName);

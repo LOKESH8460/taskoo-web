@@ -262,7 +262,7 @@
     return callScript({ action: 'sync', tables: payloadTables })
       .then(res => {
         applyPull(tables, res.tables || {}, sentHashes, firstPull);
-        local.lastSync = Date.now();
+        local.lastSync = Date.now(); window.__lastPullOk = Date.now();
         Object.keys(res.tables || {}).forEach(n => {
           const r = res.tables[n];
           local.tabCounts[n] = (r.count !== undefined ? r.count : (r.rows || []).length);
@@ -291,6 +291,7 @@
 
   function applyPull(tables, remote, sentHashes, firstPull) {
     const suppress = window.suppressSyncHook = true;
+    const keepStatus = {};
     tables.forEach(tbl => {
       if (tbl.mode !== 'merge') return;
       const r = remote[tbl.name];
@@ -326,6 +327,13 @@
             };
           });
           obj.receipts = merged;
+        }
+        /* v9.5.7: a device with old data must not undo a newer status (e.g. Completed → In Progress).
+           Keep the status that was changed last and send it again on the next sync. */
+        if (tbl.name === 'Tasks' && lo && obj !== lo && Number(lo.statusAt || 0) > Number(obj.statusAt || 0) && lo.STATUS !== obj.STATUS) {
+          ['STATUS', 'statusAt', 'completedAt', 'startedAt', 'REVIEW_STATUS', 'PROGRESS', 'COMPLETION_REMARK'].forEach(k => { if (lo[k] !== undefined) obj[k] = lo[k]; });
+          obj.updatedAt = Math.max(Number(obj.updatedAt || 0), Number(lo.updatedAt || 0)) + 1;
+          (keepStatus[tbl.name] = keepStatus[tbl.name] || new Set()).add(id);
         }
         if (tbl.editable && row.cells) {
           (tbl.editKeys || []).forEach(k => {
@@ -370,6 +378,7 @@
       const hs = {};
       out.forEach(o => { hs[String(o[tbl.idKey])] = quickHash(stripPreviewJson(o)); });
       goneIds.forEach(id => { hs[id] = 'deleted'; }); // keeps the id known, so the next sync sends its delete
+      if (keepStatus[tbl.name]) keepStatus[tbl.name].forEach(id => { hs[id] = 'resend'; }); // v9.5.7: push the kept status
       local.hashes[tbl.name] = hs;
     });
     // if current user was removed or disabled remotely, sign out cleanly instead of switching accounts

@@ -351,10 +351,13 @@
       if (p.STATUS !== t.STATUS) {
         changed = true;
         let txt = `Status: ${p.STATUS || '-'} → ${t.STATUS}`;
+        t.statusAt = now; // v9.5.7: when the status last changed (a stale device cannot undo a newer status)
         if (t.STATUS === 'In Progress' && !t.startedAt) { t.startedAt = now; txt += ' · Started'; }
-        if (t.STATUS === 'Completed') { t.completedAt = now; txt += ' · Completed'; }
+        if (t.STATUS === 'Completed') { t.completedAt = now; } // v9.5.7: no "Completed · Completed"
         if (p.STATUS === 'Completed' && t.STATUS !== 'Completed') { t.completedAt = null; txt += ' · Re-opened'; }
-        hist(t, 'STATUS', txt, { by, oldValue: p.STATUS, newValue: t.STATUS, note: t.STATUS === 'Completed' && t.COMPLETION_REMARK ? 'Remark: ' + t.COMPLETION_REMARK : '' });
+        // v9.5.7: "Verified & Completed" already wrote its own entry — no second one
+        const skipH = window.__skipStatusHist && window.__skipStatusHist.delete(t.TASK_ID);
+        if (!skipH) hist(t, 'STATUS', txt, { by, oldValue: p.STATUS, newValue: t.STATUS, note: t.STATUS === 'Completed' && t.COMPLETION_REMARK ? 'Remark: ' + t.COMPLETION_REMARK : '' });
         if (t.STATUS === 'Completed') notifyUser(t.CREATE_BY, 'Task completed', `Completed by ${by}`, t);
       }
       if (p.ASSIGN_TO !== t.ASSIGN_TO) {
@@ -693,6 +696,9 @@
     const now = Date.now();
     const me = getCurrentUser();
     let dirty = false;
+    /* v9.5.7: auto reminders / escalation change the shared task — only with fresh data from the Sheet,
+       so a device that was closed for hours cannot remind about (and re-open) a task completed meanwhile */
+    const fresh = !(window.isSyncConfigured && isSyncConfigured()) || (window.__lastPullOk && now - window.__lastPullOk < 15 * 60000);
     appData.tasks.forEach(t => {
       if (isClosed(t)) return;
       const due = taskDueMs(t);
@@ -714,13 +720,13 @@
       }
       if (due >= now) return;
       // Overdue: auto reminder every 4h
-      if (s.remindOverdue4h && now - Math.max(due, Number(t.lastAutoReminderAt || 0)) >= 4 * 3600000) {
+      if (fresh && s.remindOverdue4h && now - Math.max(due, Number(t.lastAutoReminderAt || 0)) >= 4 * 3600000) {
         t.lastAutoReminderAt = now;
         sendReminder(t, { auto: true, by: 'System' });
         dirty = true;
       }
       // Escalation to HOD after N hours overdue
-      if (!t.escalatedAt && now - due >= Number(s.escalateHours || 24) * 3600000) {
+      if (fresh && !t.escalatedAt && now - due >= Number(s.escalateHours || 24) * 3600000) {
         t.escalatedAt = now;
         const hods = appData.users.filter(u => (u.role === 'HOD' || u.role === 'Main Group') && (u.deptAccess || []).includes(t.GROUP));
         const names = hods.map(u => u.fullName);
