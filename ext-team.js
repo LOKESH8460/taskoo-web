@@ -637,7 +637,8 @@
     if (!files.length) return false;
     const total = files.reduce((n, f) => n + f.base64.length * 0.75, 0);
     if (total > 60 * 1024 * 1024) { showToast('Files are too big to share together (over 60 MB).', 'error'); return false; }
-    if (text) copyTextSafe(text);
+    const desk = !window.AndroidBridge && window.electronAPI && window.electronAPI.shareFilesToWhatsApp;
+    if (text && !desk) copyTextSafe(text); // v9.6.1: desktop sends the text in the WhatsApp link; copying it here could replace the files on the clipboard
     const num = toNum || waNumber((document.getElementById('wa-other') || {}).value);
     let how = '';
     if (window.AndroidBridge && AndroidBridge.shareFiles) {
@@ -650,7 +651,7 @@
       const r = await window.electronAPI.shareFilesToWhatsApp({ url: waUrl(num, text), files: files.map(f => ({ name: f.name, base64: f.base64 })) });
       if (!r || !r.ok) { showToast('Could not prepare the files: ' + ((r && r.error) || 'unknown error'), 'error'); return false; }
       how = r.copied ? 'clipboard (Ctrl+V)' : 'folder';
-      pasteNote(r.count, r.copied);
+      pasteNote(r.count, r.copied, r.names || files.map(f => f.name));
     } else {
       const fobjs = files.map(f => new File([b64ToBlob(f.base64, f.mime)], f.name, { type: f.mime || 'application/octet-stream' }));
       if (navigator.canShare && navigator.canShare({ files: fobjs })) {
@@ -669,20 +670,34 @@
     saveData();
   }
   /** v9.5.6: tell the user how to attach the files in WhatsApp Desktop / Web */
-  function pasteNote(n, copied) {
+  function pasteNote(n, copied, names) {
+    const api = window.electronAPI || {};
+    const drag = api.dragSharedFile && (names || []).length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${names.map((nm, i) => `<span draggable="true" data-wa-drag="${i}" title="Drag into the WhatsApp chat" style="cursor:grab;user-select:none;border:1px dashed #25D366;border-radius:8px;padding:4px 8px;font-size:11.5px;background:rgba(37,211,102,.12);">${/\.pdf$/i.test(nm) ? '📕' : /\.(jpe?g|png|gif|webp)$/i.test(nm) ? '🖼' : '📄'} ${E(nm)}</span>`).join('')}</div>
+        <div class="hint" style="margin-top:4px;">PDF not attaching with Ctrl + V? <b>Drag</b> the file above into the WhatsApp chat, or press <b>Copy again</b>.</div>` : '';
     const msg = copied
-      ? `📎 <b>${n} file${n === 1 ? '' : 's'} copied.</b> WhatsApp opens now — in the chat press <b>Ctrl + V</b>, the photo / PDF gets attached, then press <b>Send</b>.`
-      : `📎 <b>${n} file${n === 1 ? '' : 's'} saved.</b> A folder opened — drag the files into the WhatsApp chat.`;
+      ? `📎 <b>${n} file${n === 1 ? '' : 's'} copied.</b> WhatsApp opens now — in the chat press <b>Ctrl + V</b>, the photo / PDF gets attached, then press <b>Send</b>.${drag}`
+      : `📎 <b>${n} file${n === 1 ? '' : 's'} saved.</b> Drag the file${n === 1 ? '' : 's'} into the WhatsApp chat.${drag}`;
     showToast(copied ? 'Files copied — press Ctrl+V in the WhatsApp chat' : 'Files saved — drag them into WhatsApp', 'success');
     setTimeout(() => {
       const box = document.querySelector('[data-wa-modal]'); if (!box) return;
       const old = box.querySelector('.wa-paste-note'); if (old) old.remove();
-      box.insertAdjacentHTML('afterbegin', `<div class="wa-paste-note" style="border:1px solid #25D366;background:rgba(37,211,102,.1);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">${msg}</span><button type="button" class="btn btn-ghost" data-action="wa-show-files" style="padding:3px 8px;font-size:11px;white-space:nowrap;">📂 Show files</button></div>`);
+      box.insertAdjacentHTML('afterbegin', `<div class="wa-paste-note" style="border:1px solid #25D366;background:rgba(37,211,102,.1);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">${msg}</span><span style="display:flex;flex-direction:column;gap:4px;">${api.copySharedFilesAgain ? '<button type="button" class="btn btn-ghost" data-action="wa-copy-again" style="padding:3px 8px;font-size:11px;white-space:nowrap;">📋 Copy again</button>' : ''}<button type="button" class="btn btn-ghost" data-action="wa-show-files" style="padding:3px 8px;font-size:11px;white-space:nowrap;">📂 Show files</button></span></div>`);
     }, 120);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-action="wa-show-files"]'); if (!b) return;
     stopEv(e); if (window.electronAPI && window.electronAPI.showSharedFiles) window.electronAPI.showSharedFiles();
+  }, true);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('[data-action="wa-copy-again"]'); if (!b) return;
+    stopEv(e); const r = await window.electronAPI.copySharedFilesAgain();
+    showToast(r && r.ok ? `${r.count} file${r.count === 1 ? '' : 's'} copied — press Ctrl+V in the WhatsApp chat` : 'Could not copy — drag the file into WhatsApp instead', r && r.ok ? 'success' : 'error');
+  }, true);
+  /* v9.6.1: drag a file chip from TASKOO into the WhatsApp chat (real file drag, like from File Explorer) */
+  document.addEventListener('dragstart', e => {
+    const c = e.target.closest && e.target.closest('[data-wa-drag]'); if (!c || !window.electronAPI || !window.electronAPI.dragSharedFile) return;
+    e.preventDefault(); window.electronAPI.dragSharedFile(Number(c.dataset.waDrag));
   }, true);
   function rebuildWa(t) {
     const box = document.querySelector('[data-wa-modal]'); if (!box) return;
