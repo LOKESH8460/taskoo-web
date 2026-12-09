@@ -128,7 +128,37 @@
         <button class="btn btn-ghost" data-sec-op="archback" ${A && A.count() ? '' : 'disabled'}>↩ Bring back archived (${A ? A.count() : 0})</button>
       </div>
       <div class="hint">On this device: ${appData.tasks.length} tasks · storage: ${st.coldMode ? 'IndexedDB (no size limit) + ' + (st.hotKB || 0) + ' KB' : (st.hotKB || 0) + ' KB (moves to IndexedDB by itself when large)'}</div>
+      <button class="btn btn-ghost" data-sec-op="speedtest" style="align-self:flex-start;">⏱ Speed test on this device</button>
+      ${speedResult ? `<div class="card" style="font-size:11.5px;line-height:1.6;" data-speed-result>${speedResult}</div>` : ''}
     </div>`;
+  }
+  /* ---- ⏱ speed test: fake tasks in memory only (nothing is saved or synced), then everything is put back ---- */
+  let speedResult = '';
+  async function speedTest() {
+    const real = appData.tasks, realScreen = state.screen, saveFn = window.saveData, persistFn = window.safePersistAppData;
+    const rows = []; const ms = t0 => Math.round(performance.now() - t0);
+    window.saveData = () => {}; window.safePersistAppData = () => true; window.__speedTest = true;
+    try {
+      let t0 = performance.now(); pbkdf2Hex('Speed-test-1', new Uint8Array(16), 100000); rows.push(['Password check (PBKDF2)', ms(t0) + ' ms']);
+      const base = real.length ? real : [{ TASK_ID: 'S', TASK_: 'LPT-1', TASK: 'Sample task', STATUS: 'Pending', PRIORITY: 'Medium', GROUP: 'ALL', TIMELINE: istYmd(Date.now()), createdAt: Date.now() }];
+      for (const n of [1000, 5000, 20000]) {
+        appData.tasks = Array.from({ length: n }, (_, i) => Object.assign({}, base[i % base.length], { TASK_ID: 'SPEED' + i, TASK_: 'LPT-' + (900000 + i), recurrenceId: '' }));
+        state.screen = 'tasks'; t0 = performance.now(); render(); const list = ms(t0);
+        state.screen = 'myday'; t0 = performance.now(); render(); const day = ms(t0);
+        t0 = performance.now(); const json = JSON.stringify(appData); const ser = ms(t0);
+        rows.push([n.toLocaleString('en-IN') + ' tasks', `list ${list} ms · My Day ${day} ms · save ${ser} ms · ${(json.length / 1048576).toFixed(1)} MB`]);
+      }
+    } catch (e) { rows.push(['Error', e.message]); }
+    appData.tasks = real; state.screen = realScreen; window.saveData = saveFn; window.safePersistAppData = persistFn; window.__speedTest = false;
+    try { // IndexedDB available + speed (5 MB)
+      const big = { a: 'x'.repeat(5 * 1048576) }; let t0 = performance.now();
+      await window.taskooKV.putMany({ __speedtest: big }); const w = ms(t0); t0 = performance.now(); await window.taskooKV.get('__speedtest'); const r = ms(t0);
+      await window.taskooKV.putMany({ __speedtest: null }); rows.push(['IndexedDB (5 MB)', `✓ works · write ${w} ms · read ${r} ms`]);
+    } catch (e) { rows.push(['IndexedDB', '✗ not available here: ' + (e && e.message || e) + ' (data stays in normal storage, up to ~5 MB)']); }
+    let ls = 0; try { for (const k of Object.keys(localStorage)) ls += (localStorage.getItem(k) || '').length; } catch (e) {}
+    rows.push(['Normal storage used', Math.round(ls / 1024) + ' KB']);
+    speedResult = `<b>⏱ Speed test · ${E(navigator.userAgent.match(/\(([^)]+)\)/) ? navigator.userAgent.match(/\(([^)]+)\)/)[1].slice(0, 60) : 'this device')}</b><br>` + rows.map(r => `${E(r[0])}: <b>${E(r[1])}</b>`).join('<br>') + '<div class="hint">Under ~300 ms feels instant. Nothing was saved or synced.</div>';
+    render(); setTimeout(() => { const el = document.querySelector('[data-speed-result]'); if (el) el.scrollIntoView({ block: 'center' }); }, 50);
   }
 
   document.addEventListener('click', e => {
@@ -136,6 +166,7 @@
     stopEv(e); if (!canAdmin()) return;
     const op = b.dataset.secOp, id = b.dataset.id;
     if (op === 'refresh') return refresh();
+    if (op === 'speedtest') { showToast('Running speed test…', 'info'); setTimeout(speedTest, 50); return; }
     if (op === 'archnow') { const n = window.taskooArchive.run(true); showToast(n ? `Archived ${n} task${n > 1 ? 's' : ''} ✓ (kept in the Google Sheet)` : 'Nothing to archive (only closed tasks already saved in the Sheet).', n ? 'success' : 'info'); render(); return; }
     if (op === 'archback') { showToast('Bringing back archived tasks…', 'info'); window.taskooArchive.restore().then(() => render()); return; }
     const ask = { remove: 'Remove this device from the list? If it is used again it shows up again (waiting for approval).', lockoff: 'Turn device approval OFF? Every device with the Device code can then use the data.' }[op];
