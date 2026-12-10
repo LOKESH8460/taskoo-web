@@ -330,26 +330,41 @@
     </div>`;
   }
 
+  /** v9.6.3: Regarding list = people of the segment (and of the department when one is picked: Segment ∩ Department) */
   function peopleFor(d) {
-    const seg = d.segment, dep = d.department;
-    return appData.users.filter(u => !u.disabled && u.role !== 'Developer').filter(u => {
-      if (seg && window.taskooSegments) { const us = taskooSegments.userSegments(u); const ug = window.memberGroups ? memberGroups(u) : [u.group]; const sg = taskooSegments.groupsOf(seg); if (!us.includes(seg) && !ug.some(g => sg.includes(g))) return false; }
-      return true;
-    }).sort((a, b) => { const inD = u => !!dep && (window.memberGroups ? memberGroups(u) : [u.group]).includes(dep); return (inD(b) - inD(a)) || a.fullName.localeCompare(b.fullName); }).map(u => u.fullName);
+    const seg = d.segment, dep = d.department, T = window.taskooSegments;
+    const mg = u => (window.memberGroups ? memberGroups(u) : [u.group]);
+    let list = appData.users.filter(u => !u.disabled && u.role !== 'Developer');
+    if (seg && T) {
+      if (dep && T.deptUsers) { const ok = new Set(T.deptUsers(dep, seg).map(u => u.id)); list = list.filter(u => ok.has(u.id)); }
+      else {
+        const anySeg = appData.users.some(u => T.userSegments(u).length);
+        const gs = T.formGroups ? T.formGroups(seg) : T.groupsOf(seg);
+        list = list.filter(u => anySeg ? T.userSegments(u).includes(seg) : mg(u).some(g => gs.includes(g)));
+      }
+    } else if (dep) list = list.filter(u => mg(u).includes(dep));
+    return list.sort((a, b) => a.fullName.localeCompare(b.fullName)).map(u => u.fullName);
+  }
+  /** v9.6.3: names picked in Regarding (+ the typed "other" names) — Attended and Concern choose from these */
+  function regardingNames(d) {
+    const other = String(d.regardingOther || '').split(',').map(x => x.trim()).filter(Boolean);
+    return [...new Set((d.regarding || []).concat(other))];
   }
   function deptOptions(d) {
     const all = window.allGroups ? allGroups() : [];
-    const gs = d.segment && window.taskooSegments ? taskooSegments.groupsOf(d.segment) : [];
+    const T = window.taskooSegments;
+    const gs = d.segment && T ? (T.formGroups ? T.formGroups(d.segment) : T.groupsOf(d.segment)) : [];
     return gs.length ? gs : all;
   }
   function ddHtml(kind, d, label) {
     const sel = d[kind] || []; const selL = new Set(sel.map(lc));
-    const names = [...new Set(peopleFor(d).concat(sel))];
-    const ph = d.segment ? `Select from ${d.segment}…` : 'Select people…';
+    const att = kind === 'attendees'; // v9.6.3: Attended = chosen from the Regarding people
+    const names = [...new Set((att ? regardingNames(d) : peopleFor(d)).concat(sel))];
+    const ph = att ? (regardingNames(d).length ? 'Select from Regarding…' : 'First pick people in Regarding') : d.segment ? `Select from ${d.segment}…` : 'Select people…';
     const sum = sel.length ? `<b>${sel.length}</b> <span>${E(sel.join(', '))}</span>` : `<span class="dd-ph">${E(ph)}</span>`;
-    return `<div><label class="label">${label}</label><details class="mom-dd" data-dd="${kind}"><summary>${sum}</summary><div class="dd-panel">
+    return `<div data-dd-wrap="${kind}"><label class="label">${label}</label><details class="mom-dd" data-dd="${kind}"><summary>${sum}</summary><div class="dd-panel">
         <input class="dd-q" data-dd-q placeholder="🔍 Search name…" autocomplete="off"/>
-        <div class="dd-list">${names.map(n => `<label class="${selL.has(lc(n)) ? 'on' : ''}"><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${selL.has(lc(n)) ? 'checked' : ''}/><span class="dd-av">${E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="dd-nm">${E(n)}</span><span class="dd-ck">✓</span></label>`).join('') || `<div class="hint" style="padding:10px;">No user in ${E(d.segment || 'this list')}. Add users to the segment in Team › Segments.</div>`}</div>
+        <div class="dd-list">${names.map(n => `<label class="${selL.has(lc(n)) ? 'on' : ''}"><input type="checkbox" data-mchip="${kind}" value="${E(n)}" ${selL.has(lc(n)) ? 'checked' : ''}/><span class="dd-av">${E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="dd-nm">${E(n)}</span><span class="dd-ck">✓</span></label>`).join('') || `<div class="hint" style="padding:10px;">${att ? 'Pick people in 🎯 Regarding first — Attended is chosen from them.' : `No user in ${E([d.segment, d.department].filter(Boolean).join(' + ') || 'this list')}. Add users to the segment in Team › Segments.`}</div>`}</div>
         <div class="dd-foot"><span class="hint dd-cnt">${sel.length} selected</span><button type="button" class="btn btn-ghost" data-action="mom-dd-clear">Clear</button><button type="button" class="btn btn-ghost" data-action="mom-dd-all">Select all</button><button type="button" class="btn btn-primary" data-action="mom-dd-done">Done</button></div>
       </div></details>
       <input class="input" data-mf="${kind}Other" value="${E(d[kind + 'Other'] || '')}" placeholder="+ Other names (comma separated)" style="margin-top:4px;padding:5px 8px;font-size:11.5px;"/></div>`;
@@ -357,7 +372,8 @@
   function ddRefresh(det) {
     if (!det) return; const kind = det.dataset.dd; const v = state.momDraft ? (state.momDraft[kind] || []) : [];
     const sm = det.querySelector('summary'); const segN = state.momDraft && state.momDraft.segment;
-    if (sm) sm.innerHTML = v.length ? `<b>${v.length}</b> <span>${E(v.join(', '))}</span>` : `<span class="dd-ph">${E(segN ? 'Select from ' + segN + '…' : 'Select people…')}</span>`;
+    const ph = kind === 'attendees' ? (regardingNames(state.momDraft || {}).length ? 'Select from Regarding…' : 'First pick people in Regarding') : segN ? 'Select from ' + segN + '…' : 'Select people…';
+    if (sm) sm.innerHTML = v.length ? `<b>${v.length}</b> <span>${E(v.join(', '))}</span>` : `<span class="dd-ph">${E(ph)}</span>`;
     det.querySelectorAll('.dd-list label').forEach(l => { const c = l.querySelector('input'); l.classList.toggle('on', !!(c && c.checked)); });
     const cnt = det.querySelector('.dd-cnt'); if (cnt) cnt.textContent = v.length + ' selected';
   }
@@ -376,7 +392,7 @@
       <div class="mp-c mp-at"><small>Date &amp; time</small><input type="datetime-local" step="1" data-mp="${i}" data-mk="at" value="${E(String(p.at || '').slice(0, 19))}"/></div>
       <div class="mp-c mp-topic"><small>Topic</small><input list="mom-topics" data-mp="${i}" data-mk="topic" value="${E(p.topic || '')}" placeholder="Topic"/></div>
       <div class="mp-c mp-disc"><small>Discuss</small><textarea rows="1" data-mp="${i}" data-mk="discuss" placeholder="What was discussed / decided…">${E(p.discuss || '')}</textarea></div>
-      <div class="mp-c mp-con"><small>Concern</small><input list="mom-people" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who"/></div>
+      <div class="mp-c mp-con"><small>Concern</small><input list="mom-concern" data-mp="${i}" data-mk="concern" value="${E(p.concern || '')}" placeholder="Who"/></div>
       <div class="mp-c mp-type"><small>Type</small><select data-mp="${i}" data-mk="type">${types.map(x => `<option ${p.type === x ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>${act}</div>
       <div class="mp-c mp-tl"><small>Time line</small><input type="date" data-mp="${i}" data-mk="timeline" value="${E(p.timeline || '')}"/></div>
       <div class="mp-c mp-x"><button type="button" class="x" data-action="mom-del-point" data-idx="${i}" title="Remove point ${i + 1}">✕</button></div>
@@ -405,8 +421,8 @@
         <div class="grid-2" style="gap:6px;">
           <div><label class="label">Segment</label><select class="select" data-mf="segment"><option value="">— All —</option>${segOptions().map(s => `<option ${d.segment === s ? 'selected' : ''}>${E(s)}</option>`).join('')}</select></div>
           <div><label class="label">Department</label><select class="select" data-mf="department"><option value="">— All —</option>${[...new Set(deptOptions(d).concat(d.department ? [d.department] : []))].map(g => `<option ${d.department === g ? 'selected' : ''}>${E(g)}</option>`).join('')}</select></div>
-          ${ddHtml('attendees', d, '👥 Attended')}
           ${ddHtml('regarding', d, '🎯 Regarding')}
+          ${ddHtml('attendees', d, '👥 Attended')}
         </div>
         <details>
           <summary>⚙ More details${extra ? ' — ' + E(extra) : ''} ▾</summary>
@@ -422,6 +438,7 @@
         <button type="button" class="btn btn-ghost mom-addrow" data-action="mom-add-point">＋ Add point ${pts.length + 1}</button>
       </div>
       <datalist id="mom-people">${(peopleFor(d).length ? peopleFor(d) : activeUsers()).map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
+      <datalist id="mom-concern">${concernOpts(d)}</datalist>
       <datalist id="mom-topics">${topics.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="mom-depts">${depts.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
     </form>`;
@@ -501,15 +518,28 @@
     f.querySelectorAll('[data-mp]').forEach(el => { const p = d.points[+el.dataset.mp]; if (!p) return; if (el.type === 'checkbox') { p[el.dataset.mk] = el.checked; return; } if (el.dataset.mk === 'atTime') p.at = (d.date || nowParts().ymd) + 'T' + (el.value.length === 5 ? el.value + ':00' : (el.value || '00:00:00')); else p[el.dataset.mk] = el.value; });
     ['regarding', 'attendees'].forEach(k => { d[k] = [...f.querySelectorAll(`[data-mchip="${k}"]:checked`)].map(x => x.value); });
   }
+  function concernOpts(d) { const r = regardingNames(d); return (r.length ? r : (peopleFor(d).length ? peopleFor(d) : activeUsers())).map(n => `<option value="${E(n)}"></option>`).join(''); }
+  /** v9.6.3: Regarding changed → Attended keeps only Regarding people; its list and the Concern list follow */
+  function regardingChanged() {
+    const d = state.momDraft; const f = document.getElementById('mom-form'); if (!d || !f) return;
+    const ok = new Set(regardingNames(d).map(lc));
+    d.attendees = (d.attendees || []).filter(n => ok.has(lc(n)));
+    const w = f.querySelector('[data-dd-wrap="attendees"]');
+    if (w) { const other = (w.querySelector('[data-mf="attendeesOther"]') || {}).value; w.outerHTML = ddHtml('attendees', d, '👥 Attended'); const n = f.querySelector('[data-mf="attendeesOther"]'); if (n && other !== undefined) n.value = other; }
+    const dl = document.getElementById('mom-concern'); if (dl) dl.innerHTML = concernOpts(d);
+  }
   function onEdit(e) {
     if (!state.momDraft || !e.target.closest || !e.target.closest('[data-mom-form]')) return;
     syncDraftFromDom();
     if (e.type === 'change' && (e.target.dataset.mf === 'segment' || e.target.dataset.mf === 'department')) {
       const d = state.momDraft;
       if (e.target.dataset.mf === 'segment' && d.department && !deptOptions(d).includes(d.department)) d.department = '';
+      const okR = new Set(peopleFor(d).map(lc)); d.regarding = (d.regarding || []).filter(n => okR.has(lc(n))); // v9.6.3
+      const okA = new Set(regardingNames(d).map(lc)); d.attendees = (d.attendees || []).filter(n => okA.has(lc(n)));
       render(); return;
     }
     if (e.type === 'change' && e.target.dataset.mchip) ddRefresh(e.target.closest('details'));
+    if ((e.type === 'change' && e.target.dataset.mchip === 'regarding') || e.target.dataset.mf === 'regardingOther') regardingChanged();
     if (e.type === 'change' && e.target.dataset.mk === 'print') { const tr = e.target.closest('[data-mpt]'); if (tr) tr.classList.toggle('np', !e.target.checked); }
     if (e.target.dataset.mf === 'start' || e.target.dataset.mf === 'close') { const o = document.getElementById('mom-dur'); if (o) { const v = duration(state.momDraft.start, state.momDraft.close); o.textContent = v ? '⏱ ' + v : ''; } }
   }
@@ -582,7 +612,7 @@
       case 'mom-dd-all': case 'mom-dd-clear': {
         const det = btn.closest('details'); if (!det) return;
         det.querySelectorAll('.dd-list label').forEach(l => { if (l.style.display === 'none') return; const c = l.querySelector('input'); if (c) c.checked = act === 'mom-dd-all'; });
-        syncDraftFromDom(); ddRefresh(det); return;
+        syncDraftFromDom(); ddRefresh(det); if (det.dataset.dd === 'regarding') regardingChanged(); return;
       }
       case 'mom-dd-done': { const det = btn.closest('details'); if (det) det.open = false; return; }
       case 'mom-del-point': syncDraftFromDom(); state.momDraft.points.splice(+btn.dataset.idx, 1); render(); return;

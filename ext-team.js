@@ -24,7 +24,13 @@
   const DETAIL_PH = [['created', 'Created date & time'], ['created_date', 'Created date'], ['created_time', 'Created time'], ['assigned_at', 'Assigned date & time'],
     ['started', 'Started date & time'], ['completed', 'Completed date & time'], ['updated', 'Last updated'], ['due_date', 'Due date'], ['due_time', 'Due time'],
     ['progress', 'Progress %'], ['review', 'Review status'], ['approval', 'Approval status'], ['approver', 'Approver'], ['reminders', 'Reminders sent'],
-    ['revised', 'Deadline revised (times)'], ['subtasks', 'Sub-tasks done / total'], ['overdue', 'Overdue (YES)'], ['last_activity', 'Last activity'], ['time', 'Time now']];
+    ['revised', 'Deadline revised (times)'], ['subtasks', 'Sub-tasks done / total'], ['overdue', 'Overdue (YES)'], ['last_activity', 'Last activity'], ['time', 'Time now'],
+    /* v9.6.3: more task details */
+    ['reminder_count', 'Reminder count (0 when none)'], ['last_reminder', 'Last reminder date & time'], ['escalated', 'Escalated date & time'],
+    ['approved_by', 'Approved by'], ['approved_at', 'Approved date & time'], ['approval_remark', 'Approval remark'],
+    ['received_by', 'Received by (name · time)'], ['read_by', 'Read by (name · time)'], ['subtask_list', 'Sub-task list'],
+    ['comments', 'Comments (count)'], ['last_comment', 'Last comment'], ['attachments', 'All files (count)'], ['recurring', 'Repeats (recurring rule)'],
+    ['days_open', 'Days since created'], ['status_icon', 'Status with icon']];
 
   // settings defaults (set only when missing so synced values win)
   if (!Array.isArray(S().roles)) S().roles = [];
@@ -482,6 +488,26 @@
       revised: window.revisedCount && revisedCount(t) ? String(revisedCount(t)) : '', subtasks: subs.length ? `${subs.filter(x => x.done).length}/${subs.length}` : '',
       overdue: window.isOverdue && isOverdue(t) ? 'YES' : '', last_activity: la ? `${fmtIST(la.at)} · ${la.text}` : ''
     });
+    // v9.6.3: more task details
+    const rc = window.getTaskReceipts ? getTaskReceipts(t) : (t.receipts || {});
+    const rcList = k => Object.keys(rc || {}).filter(n => rc[n] && rc[n][k]).map(n => n + ' · ' + fmtIST(rc[n][k])).join(', ');
+    const th = (appData.taskHistory || []).filter(h => h.taskId === t.TASK_ID);
+    const cm = th.filter(h => h.type === 'COMMENT' && !/^WhatsApp:/.test(h.text || ''));
+    const rule = t.recurrenceId && (appData.recurrences || []).find(r => r.id === t.recurrenceId);
+    const icon = { Pending: '⏳', 'In Progress': '🔄', Completed: '✅', Cancelled: '❌', Hold: '⏸', 'On Hold': '⏸' }[t.STATUS] || '📌';
+    Object.assign(v, {
+      reminders: String(Number(t.reminderCount || 0)), reminder_count: String(Number(t.reminderCount || 0)),
+      revised: String(window.revisedCount ? revisedCount(t) || 0 : 0),
+      last_reminder: dt(t.lastReminderAt), escalated: dt(t.escalatedAt),
+      approved_by: t.APPROVED_BY || '', approved_at: dt(t.APPROVED_AT), approval_remark: t.APPROVAL_REMARK || '',
+      received_by: rcList('receivedAt'), read_by: rcList('readAt'),
+      subtask_list: subs.length ? '\n' + subs.map(x => (x.done ? '✅ ' : '◻ ') + (x.title || '')).join('\n') : '',
+      comments: String(cm.length), last_comment: cm.length ? `${cm[0].by || ''}: ${cm[0].text || ''}`.replace(/^: /, '') : '',
+      attachments: String(filesOf(t).length),
+      recurring: rule ? (typeof describeRule === 'function' ? describeRule(rule) : (window.describeRule ? window.describeRule(rule) : 'Yes')) : '',
+      days_open: t.createdAt ? String(Math.max(0, Math.floor((Date.now() - t.createdAt) / 86400000))) : '',
+      status_icon: t.STATUS ? icon + ' ' + t.STATUS : ''
+    });
     const val = k => {
       let x = v[k] !== undefined ? v[k] : t[k] !== undefined ? t[k] : t[String(k).toUpperCase()];
       if (x === undefined || x === null) return '';
@@ -489,7 +515,7 @@
       // v9.5.8: form fields — dates as dd/mm/yyyy
       const ff = formFieldsWa().find(f => f.key === k || f.key === String(k).toUpperCase());
       if (ff && ff.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(x))) { const d = String(x); x = d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4); }
-      return k === 'files' ? String(x).replace(/\s+$/, '') : String(x).trim();
+      return (k === 'files' || k === 'subtask_list') ? String(x).replace(/\s+$/, '') : String(x).trim();
     };
     const outStr = String(text || '').split('\n').map(line => {
       const keys = []; const out = line.replace(/\{([A-Za-z0-9_]+)\}/g, (m, k) => { keys.push(k); return val(k); });
