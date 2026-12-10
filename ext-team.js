@@ -237,7 +237,22 @@
     state.tmSegOpen = name;
     addLog('SETTINGS', `Segment added: ${name}`); saveData(); showToast(`Segment ${name} added — now tick its groups`, 'success'); render();
   }
-  window.taskooSegments = { all: allSegments, groupsOf: segGroups, groupsForSegments, segmentsOfGroup, userSegments };
+  /** v9.6.2: departments to offer for a segment in the task form — the ones ticked in Team › Segments, or (none
+      ticked yet) the departments of the people who have this segment */
+  function segFormGroups(sg) {
+    if (!sg) return [];
+    const set = segGroups(sg); if (set.length) return set;
+    const out = new Set(); appData.users.forEach(u => { if (!u.disabled && userSegments(u).includes(sg)) memberGroups(u).forEach(g => out.add(g)); });
+    return allGroups().filter(g => out.has(g)).concat([...out].filter(g => !allGroups().includes(g)));
+  }
+  /** v9.6.2: people of a department who also belong to the segment (Segment ∩ Department). If nobody in that
+      department has a segment set yet, the segment does not filter (so nobody vanishes before segments are set). */
+  function segDeptUsers(g, sg) {
+    const inG = appData.users.filter(u => !u.disabled && (g === 'ALL' || memberGroups(u).includes(g)));
+    if (!sg || !inG.some(u => userSegments(u).length)) return inG;
+    return inG.filter(u => userSegments(u).includes(sg));
+  }
+  window.taskooSegments = { all: allSegments, groupsOf: segGroups, groupsForSegments, segmentsOfGroup, userSegments, formGroups: segFormGroups, deptUsers: segDeptUsers };
   function addGroup(name) {
     name = String(name || '').trim().toUpperCase().replace(/,/g, ' ').replace(/\s+/g, ' ');
     if (!name) return showToast('Enter a group name.', 'error');
@@ -295,7 +310,10 @@
     let myGrps = (!uMe || isFullAccess(uMe)) ? allGroups() : [...new Set([uMe.group].concat(uMe.groups || [], uMe.deptAccess || []).filter(x => x && x !== 'ALL'))];
     const segLimit = String(wrap.dataset.segGroups || '').split(',').filter(Boolean); // v9.2.0: segment picked → only its departments
     if (segLimit.length) myGrps = myGrps.filter(x => segLimit.includes(x));
-    const users = g === 'ALL' ? appData.users.filter(u => !u.disabled && (isFullAccess(uMe) || memberGroups(u).some(x => myGrps.includes(x)))) : membersOf(g);
+    const seg = wrap.dataset.seg || ''; // v9.6.2: Segment ∩ Department
+    const users = (g === 'ALL'
+      ? segDeptUsers('ALL', seg).filter(u => (isFullAccess(uMe) && !segLimit.length) || memberGroups(u).some(x => myGrps.includes(x)))
+      : segDeptUsers(g, seg));
     const teams = g === 'ALL' ? myGrps : [g];
     const opt = (n, sub, team) => `<label class="ma-opt ${chosen.includes(n) ? 'on' : ''}"><input type="checkbox" data-ma value="${E(n)}" ${chosen.includes(n) ? 'checked' : ''}/><span class="ma-av ${team ? 'team' : ''}">${team ? '👥' : E(n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="ma-nm">${E(n)}${team ? `<small>${E(sub)}</small>` : ''}</span><span class="ma-ck">✓</span></label>`;
     void teams; // v9.3.0: no "whole team" rows — people only (an old "X Team" pick still shows below so it can be removed)
@@ -303,8 +321,31 @@
       .concat(users.filter(u => !q || (u.fullName + ' ' + roleName(u)).toLowerCase().includes(q)).map(u => opt(u.fullName, roleName(u) + ' · ' + (memberGroups(u).join(', ') || '-'), false)));
     // people already chosen from another group stay visible so they can be removed
     chosen.filter(n => !rows.some(r => r.indexOf('value="' + E(n) + '"') >= 0) && (!q || n.toLowerCase().includes(q))).forEach(n => rows.push(opt(n, 'other group', / Team$/.test(n))));
-    wrap.querySelector('.ma-list').innerHTML = rows.join('') || `<div class="hint" style="padding:10px;">${g === 'ALL' ? 'No user found.' : 'No user in ' + E(g) + ' yet. Add members in Users › 🏷 Groups.'}</div>`;
+    chosen.forEach(n => { const i = rows.findIndex(r => r.indexOf('value="' + E(n) + '"') >= 0 && r.indexOf('other group') >= 0); if (i >= 0 && seg) rows[i] = rows[i].replace('other group', 'not in ' + E(seg) + ' · ' + (g === 'ALL' ? 'these departments' : E(g))); });
+    wrap.querySelector('.ma-list').innerHTML = rows.join('') || `<div class="hint" style="padding:10px;">${seg ? 'Nobody is in both ' + E(seg) + ' and ' + (g === 'ALL' ? 'these departments' : E(g)) + '. Set each person’s segments in Users › Segments.' : g === 'ALL' ? 'No user found.' : 'No user in ' + E(g) + ' yet. Add members in Users › 🏷 Groups.'}</div>`;
   }
+  /** v9.6.2: after Segment / Department changes, remove picked people who are not in both any more */
+  function maPrune(wrap) {
+    if (!wrap) return;
+    const g = (wrap.querySelector('[data-ma-group]') || {}).value || 'ALL';
+    const ok = new Set(segDeptUsers(g, wrap.dataset.seg || '').map(u => u.fullName));
+    const list = splitNames(wrap.querySelector('[data-multi-assign]').value);
+    const keep = list.filter(n => / Team$/.test(n) || ok.has(n));
+    if (keep.length !== list.length) { maSet(wrap, keep); showToast(`Removed ${list.length - keep.length} person${list.length - keep.length === 1 ? '' : 's'} not in this segment & department`, 'info'); }
+  }
+  /** v9.6.2: group option counts follow the segment */
+  function maCounts(wrap) {
+    const sel = wrap && wrap.querySelector('[data-ma-group]'); if (!sel) return;
+    [...sel.options].forEach(o => { if (o.value !== 'ALL') o.textContent = '🏷 ' + o.value + ' (' + segDeptUsers(o.value, wrap.dataset.seg || '').length + ')'; });
+  }
+  window.taskooMaSync = function (wrap, seg, fromUser) {
+    if (!wrap) return;
+    const changed = (wrap.dataset.seg || '') !== (seg || '');
+    wrap.dataset.seg = seg || '';
+    maCounts(wrap);
+    if (changed && fromUser) maPrune(wrap);
+    if (changed && !wrap.querySelector('.ma-panel').hidden) maFill(wrap);
+  };
   function maSet(wrap, list) {
     wrap.querySelector('[data-multi-assign]').value = list.join(', ');
     wrap.querySelector('.ma-dd-txt').textContent = ddText(list);
@@ -346,11 +387,11 @@
       const form = wrap.closest('form');
       const gsel = form && form.querySelector('select[name="GROUP"]');
       if (gsel && !gsel.disabled && el.value !== 'ALL' && [...gsel.options].some(o => o.value === el.value)) gsel.value = el.value;
-      const panel = wrap.querySelector('.ma-panel'); panel.hidden = false; wrap.classList.add('open'); maFill(wrap); return;
+      const panel = wrap.querySelector('.ma-panel'); panel.hidden = false; wrap.classList.add('open'); maPrune(wrap); maFill(wrap); return;
     }
     if (el.matches('select[name="GROUP"]')) { // Group field changed → assign picker shows that group
       const form = el.closest('form'); const sel = form && form.querySelector('[data-ma-group]');
-      if (sel && [...sel.options].some(o => o.value === el.value)) { sel.value = el.value; const w = sel.closest('[data-ma-wrap]'); if (!w.querySelector('.ma-panel').hidden) maFill(w); }
+      if (sel && [...sel.options].some(o => o.value === el.value)) { sel.value = el.value; const w = sel.closest('[data-ma-wrap]'); maPrune(w); if (!w.querySelector('.ma-panel').hidden) maFill(w); }
     }
   }, true);
   // Add Task and Task Details draw their own <select name="ASSIGN_TO">: swap it for the picker

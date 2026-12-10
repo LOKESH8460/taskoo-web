@@ -21,7 +21,7 @@
   /* ---------- 2. Segment → Department → Assign To ---------- */
   function allowedFor(seg) {
     const S = SEG(); if (!S || !seg) return null;
-    const gs = S.groupsOf(seg);
+    const gs = S.formGroups ? S.formGroups(seg) : S.groupsOf(seg); // v9.6.2: falls back to the departments of the segment's people
     return gs.length ? gs : null; // a segment without departments limits nothing
   }
   function filterSelect(sel, allowed, keepAll) {
@@ -53,6 +53,7 @@
       if (gsel && gsel.value && mag.value !== gsel.value && [...mag.options].some(o => o.value === gsel.value)) mag.value = gsel.value;
     }
     if (gChanged && fromUser) gsel.dispatchEvent(new Event('change', { bubbles: true }));
+    if (wrap && window.taskooMaSync) window.taskooMaSync(wrap, seg.value, fromUser); // v9.6.2: Assign To = Segment ∩ Department
   }
   function order(form) {
     const seg = form.querySelector('select[name="SEGMENT"]');
