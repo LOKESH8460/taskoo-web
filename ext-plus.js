@@ -1443,7 +1443,7 @@ ${E(up.notes)}</div>` : ''}
       <div class="track-strip">
         <span class="badge badge-gray" style="font-size:11px;padding:3px 8px;">🆔 Task ID: Auto on Save</span><span class="ts-sep">|</span>
         <span>🕒 Created <input type="datetime-local" id="add-created-at" name="_CREATED_AT" class="ts-input" value="${nowYmd}T${nowHm}"/> IST</span><span class="ts-sep">|</span>
-        <span>👤 By <b>${E(u.fullName)}</b> <span class="hint">(${E(u.role)})</span></span>
+        <span>👤 By ${canPickCreator(u) ? `<select name="CREATE_BY" class="ts-input" title="Created by — pick who this task is from" style="max-width:190px;">${creatorChoices(u.fullName).map(n => `<option ${n === u.fullName ? 'selected' : ''}>${E(n)}</option>`).join('')}</select>` : `<b>${E(u.fullName)}</b>`} <span class="hint">(${E(u.role)})</span></span>
         <button type="button" class="ts-btn" data-action="toggle-add-compact">${compact ? '☰ Normal' : '▤ Compact'}</button>
       </div>`);
     const card = addFilesCard();
@@ -1452,6 +1452,38 @@ ${E(up.notes)}</div>` : ''}
     if (i > 0) h = h.slice(0, i) + card + h.slice(i);
     return h;
   };
+  /* ---- v9.6.4: "Created by" can be picked on Add Task and changed later in Task Details ---- */
+  function canPickCreator(u) { u = u || me(); return !!u && (isFullAccess(u) || u.role === 'HOD' || u.role === 'Main Group'); }
+  function canChangeCreator(t, u) { u = u || me(); return !!(u && t) && (canPickCreator(u) || _normN(t.CREATE_BY) === _normN(u.fullName)); }
+  function creatorChoices(cur) {
+    const meU = me();
+    const names = appData.users.filter(x => !x.disabled && (x.role !== 'Developer' || (meU && meU.role === 'Developer'))).map(x => x.fullName).sort((a, b) => a.localeCompare(b));
+    return [...new Set((cur ? [cur] : []).concat(names))];
+  }
+  window.taskooCreatorBtn = t => canChangeCreator(t) ? ` <button type="button" class="btn btn-ghost" data-action="change-creator" data-id="${E(t.TASK_ID)}" style="padding:1px 7px;font-size:10.5px;margin-left:4px;" title="Change Created by">✎ Change</button>` : '';
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-action="change-creator"],[data-action="save-creator"]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    const t = appData.tasks.find(x => x.TASK_ID === b.dataset.id); if (!t) return;
+    if (!canChangeCreator(t)) return showToast('You cannot change who created this task.', 'error');
+    if (b.dataset.action === 'change-creator') {
+      openModal('👤 Created by · ' + t.TASK_, `<div class="stack-sm">
+        <div class="hint">Now: <b>${E(t.CREATE_BY || '-')}</b>. The new name gets the task's creator rights (review, approval notes, "created by me" list).</div>
+        <select class="select" id="creator-pick">${creatorChoices(t.CREATE_BY).map(n => `<option ${n === t.CREATE_BY ? 'selected' : ''}>${E(n)}</option>`).join('')}</select>
+        <div class="row" style="justify-content:flex-end;gap:6px;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="button" class="btn btn-primary" data-action="save-creator" data-id="${E(t.TASK_ID)}">Save</button></div>
+      </div>`);
+      return;
+    }
+    const nv = String((document.getElementById('creator-pick') || {}).value || '').trim();
+    if (!nv || nv === t.CREATE_BY) { closeModal(); return; }
+    if (!creatorChoices(t.CREATE_BY).includes(nv)) return showToast('Pick a user from the list.', 'error');
+    const old = t.CREATE_BY || '-';
+    t.CREATE_BY = nv; t.updatedAt = Date.now();
+    appData.taskHistory.unshift({ id: 'H-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7), taskId: t.TASK_ID, taskCode: t.TASK_, type: 'EDIT', text: `Created by changed: ${old} → ${nv}`, by: me().fullName, at: Date.now() });
+    if (typeof addLog === 'function') addLog('TASK', `${t.TASK_} created by changed: ${old} → ${nv}`);
+    if (nv !== me().fullName && typeof notifyUser === 'function') notifyUser(nv, `👤 You are now the creator of ${t.TASK_}`, `Changed by ${me().fullName}`, t);
+    closeModal(); saveData(); showToast(`Created by → ${nv}`, 'success'); render();
+  }, true);
   function addFilesCard() {
     const list = state.addFiles; const links = state.addLinks = state.addLinks || [];
     const icon = f => /^image\//.test(f.type) ? '🖼' : /pdf/i.test(f.type || f.name) ? '📄' : /sheet|excel|csv|xls/i.test(f.type || f.name) ? '📊' : /word|docx?$/i.test(f.type || f.name) ? '📝' : '📎';
