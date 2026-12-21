@@ -1,0 +1,30 @@
+/* TASKOO CRM — fix layer v11.164.0-F1 (loaded after the app's own CSS) */
+
+/* 1. Login: the "No matches — you can keep typing" panel opened on page load and covered the Username box. */
+.ui-dl-panel:has(> .ui-dl-empty:only-child) { display: none !important; }
+html.tk-dl-hide-empty .ui-dl-panel.tk-only-empty { display: none !important; }
+/* Suggestion list follows the dark login card instead of a bright white box. */
+html.taskoo-auth-locked .ui-dl-panel { background: #0f172a !important; color: #e2e8f0 !important; border-color: rgba(148,163,184,.35) !important; }
+
+/* 2. Toasts sat in the middle of the screen, on top of the dashboard cards. Now: top, under the header, max 3. */
+#toast-container {
+  top: calc(env(safe-area-inset-top, 0px) + 70px) !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+  max-width: min(92vw, 520px) !important;
+  width: max-content !important;
+}
+#toast-container > *:nth-child(n+4) { display: none !important; }
+@media (min-width: 1024px) {
+  #toast-container { left: auto !important; right: 24px !important; transform: none !important; top: 72px !important; }
+}
+
+/* 3. Bottom navigation covered the last rows/filters of long pages on phones. */
+@media (max-width: 1023px) {
+  main, #main, #app-content, .page-content { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+}
+
+/* 4. Respect "Reduce motion" (iOS/Android/Windows accessibility setting). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

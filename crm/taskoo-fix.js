@@ -1,0 +1,165 @@
+/* TASKOO CRM — fix layer v11.164.0-F1.
+ * Loaded after the app. It only wraps existing functions; it never changes saved data except
+ * removing HTML tags from user names (stored XSS fix). Safe to load twice. */
+(function () {
+  'use strict';
+  if (window.__taskooFixF1) return;
+  window.__taskooFixF1 = true;
+  var FIX = 'F1';
+  window.TASKOO_FIX_LEVEL = FIX;
+
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isNativeAndroid = !!window.AndroidBridge;
+
+  /* ---------- 1. Stored XSS: a user's full name with HTML ran as code in Settings → Users. ---------- */
+  // The app keeps its data in a global `let state` (not window.state): read it through the global scope.
+  function appState() { try { return (0, eval)('typeof state !== "undefined" ? state : null'); } catch (e) { return null; } }
+  var TAG_RE = /[<>]/;
+  function cleanText(v) { return typeof v === 'string' && TAG_RE.test(v) ? v.replace(/<[^>]*>?/g, '').replace(/[<>]/g, '') : v; }
+  function cleanUsers() {
+    try {
+      var st = appState();
+      if (!st || !Array.isArray(st.salespersons)) return;
+      st.salespersons.forEach(function (u) {
+        if (!u) return;
+        ['fullName', 'username', 'department', 'segment', 'region', 'reportsTo', 'role'].forEach(function (k) { u[k] = cleanText(u[k]); });
+      });
+    } catch (e) {}
+  }
+  function wrap(name, before, after) {
+    var orig = window[name];
+    if (typeof orig !== 'function' || orig.__tkWrapped) return;
+    var w = function () {
+      if (before) try { before.apply(this, arguments); } catch (e) {}
+      var r = orig.apply(this, arguments);
+      if (after) try { after.apply(this, arguments); } catch (e) {}
+      return r;
+    };
+    w.__tkWrapped = true;
+    try { Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); } catch (e) {}
+    window[name] = w;
+  }
+  ['navigate', 'renderAll', 'render', 'renderSettings'].forEach(function (n) { wrap(n, cleanUsers, scheduleFix); });
+  wrap('saveState', cleanUsers, null);
+  cleanUsers();
+
+  /* ---------- 2. Contrast guard: dark-theme accent colours drawn on light surfaces. ---------- */
+  function parse(c) { var m = String(c).match(/[\d.]+/g); return m ? m.map(Number) : null; }
+  function lum(rgb) { return rgb.slice(0, 3).reduce(function (a, v, i) { v /= 255; v = v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); return a + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+  function bgOf(el) {
+    while (el && el.nodeType === 1) {
+      var st = getComputedStyle(el);
+      if (st.backgroundImage && st.backgroundImage !== 'none') return null; // gradient / picture: colour unknown, leave it
+      var c = parse(st.backgroundColor);
+      if (c && (c.length < 4 || c[3] > 0.85)) return c;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function fixContrast(root) {
+    var n = 0;
+    var list = (root || document).querySelectorAll('span,button,label,a,td,th,p,small,strong,b,div,h1,h2,h3,h4');
+    for (var i = 0; i < list.length && n < 900; i++) {
+      var el = list[i];
+      if (el.__tkC || !el.offsetParent) continue;
+      var hasText = false;
+      for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && c.textContent.trim().length > 1) { hasText = true; break; }
+      if (!hasText) continue;
+      n++;
+      var cs = getComputedStyle(el);
+      var fg = parse(cs.color), bg = bgOf(el);
+      if (!fg || !bg || (fg.length > 3 && fg[3] < 0.4)) continue;
+      if (ratio(fg, bg) >= 3.2) continue;
+      // Move the text colour toward black (light surface) or white (dark surface) until it reads well.
+      var light = lum(bg) > 0.4, f = fg.slice(0, 3);
+      for (var k = 0; k < 12 && ratio(f, bg) < 4.5; k++) f = f.map(function (v) { return light ? Math.round(v * 0.82) : Math.round(v + (255 - v) * 0.22); });
+      el.style.setProperty('color', 'rgb(' + f.join(',') + ')', 'important');
+      el.__tkC = 1;
+    }
+  }
+
+  /* ---------- 3. Login suggestion panel showing only "No matches". ---------- */
+  function fixLoginPanel() {
+    document.querySelectorAll('.ui-dl-panel').forEach(function (p) {
+      var onlyEmpty = p.children.length === 1 && p.firstElementChild && p.firstElementChild.classList.contains('ui-dl-empty');
+      p.classList.toggle('tk-only-empty', !!onlyEmpty);
+    });
+    document.documentElement.classList.add('tk-dl-hide-empty');
+  }
+
+  /* ---------- 4. Left-over "Ambika CRM" product name in TASKOO screens. ---------- */
+  function fixBrand(root) {
+    var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, null);
+    var t;
+    while ((t = w.nextNode())) {
+      if (t.nodeValue.indexOf('Ambika CRM') >= 0 || t.nodeValue.indexOf('Ambika Sales CRM') >= 0) {
+        t.nodeValue = t.nodeValue.replace(/Ambika Sales CRM|Ambika CRM/g, 'TASKOO CRM');
+      }
+    }
+  }
+
+  var fixT = 0;
+  function scheduleFix() {
+    if (fixT) return;
+    fixT = setTimeout(function () {
+      fixT = 0;
+      try { fixLoginPanel(); } catch (e) {}
+      try { fixBrand(); } catch (e) {}
+      try { fixContrast(); } catch (e) {}
+    }, 250);
+  }
+  new MutationObserver(scheduleFix).observe(document.documentElement, { childList: true, subtree: true });
+  scheduleFix();
+
+  /* ---------- 5. Sound: Safari / iOS start every AudioContext "suspended" until a tap. ---------- */
+  var contexts = [];
+  ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
+    var AC = window[n];
+    if (typeof AC !== 'function' || AC.__tk) return;
+    var W = function () { var c = new (Function.prototype.bind.apply(AC, [null].concat([].slice.call(arguments))))(); contexts.push(c); if (contexts.length > 8) contexts.shift(); return c; };
+    W.prototype = AC.prototype; W.__tk = true;
+    window[n] = W;
+  });
+  function unlock() { contexts.forEach(function (c) { if (c.state === 'suspended') try { c.resume(); } catch (e) {} }); }
+  ['touchend', 'pointerup', 'keydown'].forEach(function (e) { document.addEventListener(e, unlock, { passive: true, capture: true }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) unlock(); });
+  // iPhone has no vibration motor API: make sure calls never throw.
+  if (!navigator.vibrate) try { navigator.vibrate = function () { return false; }; } catch (e) {}
+
+  /* ---------- 6. Notifications through the service worker (needed on iPhone, Android Chrome PWA). ---------- */
+  var swReg = null;
+  if ('serviceWorker' in navigator && !isNativeAndroid && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {});
+    navigator.serviceWorker.ready.then(function (r) { swReg = r; }).catch(function () {});
+  }
+  var NativeN = window.Notification;
+  if (NativeN && !isNativeAndroid) {
+    var ctorWorks = true;
+    if (isIOS) ctorWorks = false; // iOS web apps only show notifications from the service worker
+    var Shim = function (title, opts) {
+      opts = opts || {};
+      if (ctorWorks) { try { return new NativeN(title, opts); } catch (e) { ctorWorks = false; } }
+      if (NativeN.permission === 'granted' && swReg && swReg.showNotification) {
+        swReg.showNotification(title, Object.assign({ icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }, opts)).catch(function () {});
+      }
+      return { close: function () {}, addEventListener: function () {}, onclick: null };
+    };
+    Object.defineProperty(Shim, 'permission', { get: function () { return NativeN.permission; } });
+    Shim.requestPermission = function (cb) {
+      var p = NativeN.requestPermission ? NativeN.requestPermission() : Promise.resolve(NativeN.permission);
+      if (p && p.then) return p.then(function (x) { if (cb) cb(x); return x; });
+      return Promise.resolve(p);
+    };
+    window.Notification = Shim;
+  }
+
+  /* ---------- 7. iPhone: ask for notification permission from a tap (Safari refuses it otherwise). ---------- */
+  if (isIOS && NativeN && NativeN.permission === 'default' && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
+    var asked = false;
+    document.addEventListener('touchend', function () {
+      if (asked) return; asked = true;
+      try { NativeN.requestPermission(); } catch (e) {}
+    }, { once: true, passive: true });
+  }
+})();
