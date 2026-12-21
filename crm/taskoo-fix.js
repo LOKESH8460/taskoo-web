@@ -62,7 +62,7 @@
     var list = (root || document).querySelectorAll('span,button,label,a,td,th,p,small,strong,b,div,h1,h2,h3,h4');
     for (var i = 0; i < list.length && n < 900; i++) {
       var el = list[i];
-      if (el.__tkC || !el.offsetParent) continue;
+      if (!el.offsetParent) continue;
       var hasText = false;
       for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && c.textContent.trim().length > 1) { hasText = true; break; }
       if (!hasText) continue;
@@ -70,12 +70,13 @@
       var cs = getComputedStyle(el);
       var fg = parse(cs.color), bg = bgOf(el);
       if (!fg || !bg || (fg.length > 3 && fg[3] < 0.4)) continue;
+      if (el.__tkC === bg.join(',')) continue; // already fixed for this background
       if (ratio(fg, bg) >= 3.2) continue;
       // Move the text colour toward black (light surface) or white (dark surface) until it reads well.
-      var light = lum(bg) > 0.4, f = fg.slice(0, 3);
+      var light = ratio([0, 0, 0], bg) >= ratio([255, 255, 255], bg), f = fg.slice(0, 3); // go toward whichever extreme reads better
       for (var k = 0; k < 12 && ratio(f, bg) < 4.5; k++) f = f.map(function (v) { return light ? Math.round(v * 0.82) : Math.round(v + (255 - v) * 0.22); });
       el.style.setProperty('color', 'rgb(' + f.join(',') + ')', 'important');
-      el.__tkC = 1;
+      el.__tkC = bg.join(',');
     }
   }
 
