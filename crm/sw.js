@@ -1,33 +1,87 @@
-/* TASKOO CRM service worker (fix F1): offline app shell + notifications.
- * Never caches Apps Script calls (all data goes through POST to script.google.com). */
-const CACHE = 'taskoo-shell-11.164.0-F1';
-const SHELL = ['./', './index.html', './taskoo-fix.js', './taskoo-fix.css', './manifest.webmanifest',
-  './vendor/tailwind.css', './vendor/chart.umd.js', './vendor/lucide.min.js', './icons/icon-192.png', './icons/icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('taskoo-shell-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+// TASKOO CRM v11.167.0 — Offline & Push Notification Service Worker (Web / iPhone PWA)
+const CACHE_NAME = 'taskoo-crm-v11.167.0-app';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './vendor/tailwind.css',
+  './vendor/lucide.min.js',
+  './vendor/chart.umd.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(
+        CORE_ASSETS.map((url) => cache.add(url).catch(() => {}))
+      ))
+      .then(() => self.skipWaiting())
+  );
 });
-self.addEventListener('fetch', e => {
-  const req = e.request;
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE_NAME && /-app$/.test(k)).map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;            // Google, fonts, news: browser default
-  if (url.pathname.endsWith('/version.json')) return;           // always live, for the update check
-  const isPage = req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
-  if (isPage) {                                                   // network first: new versions arrive at once
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('./index.html', c)); return r; })
-      .catch(() => caches.match('./index.html')));
+  // Never intercept cross-origin API calls (Google Apps Script, Drive, etc.)
+  if (url.origin !== self.location.origin) return;
+
+  // Network-first for HTML documents so updates arrive immediately, offline cache fallback
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+    );
     return;
   }
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
-    if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); }
-    return r;
-  })));
+
+  // Cache-first with background refresh for static assets (vendor JS/CSS, icons, manifest)
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const net = fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => cached);
+      return cached || net;
+    })
+  );
 });
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) if ('focus' in c) return c.focus();
-    return self.clients.openWindow('./index.html');
-  }));
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const moduleId = (event.notification && event.notification.data && event.notification.data.moduleId) || 'home';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.focus();
+          try { client.postMessage({ type: 'NAVIGATE', moduleId }); } catch (_) {}
+          return;
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+    })
+  );
 });

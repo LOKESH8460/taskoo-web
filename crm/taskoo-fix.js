@@ -1,11 +1,11 @@
-/* TASKOO CRM — fix layer v11.164.0-F1.
+/* TASKOO CRM — fix layer v11.167.0-F2.
  * Loaded after the app. It only wraps existing functions; it never changes saved data except
  * removing HTML tags from user names (stored XSS fix). Safe to load twice. */
 (function () {
   'use strict';
-  if (window.__taskooFixF1) return;
-  window.__taskooFixF1 = true;
-  var FIX = 'F1';
+  if (window.__taskooFixF2) return;
+  window.__taskooFixF2 = true;
+  var FIX = 'F2';
   window.TASKOO_FIX_LEVEL = FIX;
 
   var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -161,5 +161,59 @@
       if (asked) return; asked = true;
       try { NativeN.requestPermission(); } catch (e) {}
     }, { once: true, passive: true });
+  }
+
+  /* ---------- 8. CSV / Excel formula injection (F2): a party name like =HYPERLINK("http://...") ran as a
+   * formula when the export was opened in Excel. Cells starting with = + @ (or - that is not a number) get a
+   * leading apostrophe, so Excel shows them as text. Real numbers such as -5 or 12.50 are not touched. ---------- */
+  var DANGER = /^[=+@\t\r]|^-(?![\d.,\s]*$)/;
+  var NUM = /^[-+]?[\d,]*\.?\d+%?$/;
+  function safeCell(v) { return (v && DANGER.test(v) && !NUM.test(v)) ? "'" + v : v; }
+  function fixCsv(text) {
+    var out = '', i = 0, n = text.length, field = '', inQ = false, wasQ = false, atStart = true;
+    function flush(endCh) {
+      var fixed = safeCell(field);
+      out += (wasQ || fixed !== field) ? '"' + fixed.replace(/"/g, '""') + '"' : fixed;
+      out += endCh; field = ''; inQ = false; wasQ = false; atStart = true;
+    }
+    while (i < n) {
+      var ch = text.charAt(i);
+      if (inQ) {
+        if (ch === '"') { if (text.charAt(i + 1) === '"') { field += '"'; i += 2; } else { inQ = false; i++; } continue; }
+        field += ch; i++; continue;
+      }
+      if (atStart && ch === '\ufeff') { out += ch; i++; continue; }
+      if (atStart && ch === '"') { inQ = true; wasQ = true; atStart = false; i++; continue; }
+      atStart = false;
+      if (ch === ',') { flush(','); i++; continue; }
+      if (ch === '\r' && text.charAt(i + 1) === '\n') { flush('\r\n'); i += 2; continue; }
+      if (ch === '\n') { flush('\n'); i++; continue; }
+      field += ch; i++;
+    }
+    if (field !== '' || wasQ) flush('');
+    return out;
+  }
+  function fixHtmlXls(html) {
+    return html.replace(/(<t[dh]\b[^>]*>)(\s*)([^<]*)/gi, function (m, tag, sp, txt) {
+      var t = txt.replace(/&amp;/g, '&').replace(/&#43;/g, '+').replace(/&#61;/g, '=');
+      if (!(DANGER.test(t) && !NUM.test(t))) return m;
+      var tag2 = /mso-number-format/i.test(tag) ? tag : tag.replace(/>$/, ' style="mso-number-format:\'\\@\'">').replace(/style="([^"]*)" style="/, 'style="$1;');
+      return tag2 + sp + "'" + txt;
+    });
+  }
+  var NativeBlob = window.Blob;
+  if (NativeBlob && !NativeBlob.__tk) {
+    var TkBlob = function (parts, opts) {
+      try {
+        var type = String((opts && opts.type) || '').toLowerCase();
+        if (Array.isArray(parts) && parts.length && parts.every(function (x) { return typeof x === 'string'; })) {
+          if (/csv/.test(type)) parts = [fixCsv(parts.join(''))];
+          else if (/excel|ms-excel|spreadsheetml/.test(type) && /<t[dh]\b/i.test(parts.join(''))) parts = [fixHtmlXls(parts.join(''))];
+        }
+      } catch (e) {}
+      return new NativeBlob(parts, opts);
+    };
+    TkBlob.prototype = NativeBlob.prototype; TkBlob.__tk = true;
+    window.Blob = TkBlob;
   }
 })();
