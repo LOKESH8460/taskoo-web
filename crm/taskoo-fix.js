@@ -217,4 +217,27 @@
     TkBlob.prototype = NativeBlob.prototype; TkBlob.__tk = true;
     window.Blob = TkBlob;
   }
+
+  /* ---------- 9. Slow network (2G / GPRS): give the big first sync enough time. ----------
+     A full "pull" for Admin / Accounts can be several MB. The app gives it 90 s; on GPRS that is not
+     enough, so the pull failed, started again from zero and failed again (data used every time).
+     After one timed-out call, or when the phone reports a 2G line, calls get up to 5 minutes for 30 minutes. */
+  (function () {
+    if (typeof window.apiCall !== 'function' || window.apiCall.__tkSlow) return;
+    var orig = window.apiCall, slowUntil = 0;
+    function slowNet() {
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      return (c && /2g$/.test(String(c.effectiveType || ''))) || Date.now() < slowUntil;
+    }
+    var w = function (action, body, timeout) {
+      var t = timeout || 65000;
+      if (slowNet()) t = Math.max(t, action === 'pull' || action === 'pull_all' ? 300000 : 150000);
+      return orig.call(this, action, body || {}, t).catch(function (e) {
+        if (e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')))) slowUntil = Date.now() + 30 * 60000;
+        throw e;
+      });
+    };
+    w.__tkSlow = true;
+    window.apiCall = w;
+  })();
 })();
