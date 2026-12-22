@@ -34,7 +34,7 @@
   const edited = () => [...document.querySelectorAll(STAGE + ' ' + FIELD.split(',').join(',' + STAGE + ' '))].filter(el => el.__edited && !skip(el) && changed(el));
   /** a form on this page has input that is not saved yet */
   function editing() {
-    if (state.screen === 'rate-quote' && state.quoteDraft) return true;
+    if (state.screen === 'rate-quote' && state.quoteDraft && !state.quoteDraft.locked) return true;
     if (state.screen === 'mom' && state.momDraft) return true;
     if (document.querySelector(STAGE + ' form details[open]')) return true; // a people / options list is open
     return edited().length > 0;

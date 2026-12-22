@@ -503,7 +503,8 @@
   }
 
   function renderEditor(d) {
-    const ro = d.id && !canEdit(appData.quotes.find(x => x.id === d.id) || d);
+    const noEdit = d.id && !canEdit(appData.quotes.find(x => x.id === d.id) || d);
+    const ro = noEdit || !!d.locked; // v9.7.1: a saved quote is locked until Edit is pressed
     const dis = ro ? 'disabled' : '';
     const T = tpls(); const tplSel = state.rqFormTpl && T.some(t => t.id === state.rqFormTpl) ? state.rqFormTpl : T[0].id;
     const creator = d.createdById ? userById(d.createdById) : null;
@@ -515,7 +516,7 @@
       <div class="card row-between" style="gap:8px;">
         <button type="button" class="btn btn-ghost" data-action="rq-cancel" style="padding:6px 10px;">‹ ${ro || !dirty ? 'Back' : 'Cancel'}</button>
         <b style="font-size:14px;">🧾 ${d.id ? 'Rate Quote #' + E(d.no) : 'New Rate Quote'}</b>
-        ${ro ? '<span></span>' : '<span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost rq-clean" data-action="rq-new" style="padding:7px 12px;">＋ New</button><button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">Save</button></span>'}
+        ${noEdit ? '<span></span>' : `<span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost rq-clean" data-action="rq-new" style="padding:7px 12px;">＋ New</button>${ro ? '<button type="button" class="btn btn-primary" data-action="rq-edit" style="padding:7px 14px;">✏ Edit</button>' : '<button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">Save</button>'}</span>`}
       </div>
       <form id="rq-form" class="card rq-form" autocomplete="off" onsubmit="return false">
         <div class="rq-f"><label>Rate_quote_id<b>*</b></label><input class="input" value="${E(d.no)}" readonly tabindex="-1"/></div>
@@ -534,7 +535,7 @@
         <div class="rq-f"><label>Created by</label><input class="input" value="${E(creator ? creator.username + (creator.fullName ? ' — ' + creator.fullName : '') : (d.createdBy || ''))}" readonly tabindex="-1"/></div>
         <div class="rq-f rq-need-save"><label>WhatsApp</label><div class="hint">💾 Save this rate quote first. The WhatsApp buttons show after it is saved.</div></div>
         <div class="rq-f rq-clean rq-wa-row"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button><button type="button" class="rq-pickbtn" data-action="rq-pick" data-nodept title="Choose any contact or group inside WhatsApp">📤 Pick contact / group in WhatsApp</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
-        ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
+        ${d.id && !noEdit && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="rq-purposes">${purposes.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
@@ -544,6 +545,10 @@
 
   function toTop() { const s = document.querySelector('.screen-scroll'); if (s) s.scrollTop = 0; }
   function renderQuote() {
+    const l = state.quoteDraft;
+    if (l && l.locked) { // locked view: always the latest saved data (another device may have changed or deleted it)
+      const o = appData.quotes.find(x => x.id === l.id); state.quoteDraft = o ? Object.assign(toDraft(o), { locked: true }) : null;
+    }
     if (state.quoteDraft) return renderEditor(state.quoteDraft);
     return renderList();
   }
@@ -590,7 +595,7 @@
       addLog('ADDED', `Added Rate Quote #${no} (${salesName(q)})`);
     }
     delete q.whatsapp;
-    state.quoteDraft = keep ? toDraft(q) : null;
+    state.quoteDraft = keep ? Object.assign(toDraft(q), { locked: true }) : null;
     window.saveData(); render();
     const ed = document.querySelector('.rq-edit'); if (ed) ed.classList.add('just-saved');
     showToast(`✅ Rate Quote #${q.no} saved`, 'success');
@@ -699,7 +704,8 @@
         return;
       }
       case 'rq-new': leaveDraft(() => { state.quoteDraft = newDraft(); render(); toTop(); }); return;
-      case 'rq-open': if (q && canSee(q)) leaveDraft(() => { state.quoteDraft = toDraft(q); render(); toTop(); }); return;
+      case 'rq-open': if (q && canSee(q)) { const edit = !!e.target.closest('button[data-action="rq-open"]'); leaveDraft(() => { state.quoteDraft = edit ? toDraft(q) : Object.assign(toDraft(q), { locked: true }); render(); toTop(); }); } return;
+      case 'rq-edit': { const d = state.quoteDraft; const o = d && appData.quotes.find(x => x.id === d.id); if (o && canEdit(o)) { state.quoteDraft = toDraft(o); render(); } return; }
       case 'rq-save': save(true); return; // stay on the quote: its WhatsApp buttons show now
       case 'rq-sp-done': { const det = document.getElementById('rq-sales-dd'); if (det) det.open = false; return; }
       case 'rq-sp-clear': if (state.quoteDraft) { state.quoteDraft.salesUserIds = []; spSummary(); } return;
