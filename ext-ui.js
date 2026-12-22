@@ -1490,6 +1490,7 @@
         <div class="set-row"><span>Photo proof required to complete</span>${sw('', S().requireCompletionPhoto, `data-setting="requireCompletionPhoto" ${dis}`)}</div>
         <div class="set-row"><span>Demo mode (login chips fill the username; password still needed)</span>${sw('', S().demoMode, `data-setting="demoMode" ${dis}`)}</div>
         <div class="set-row"><span>🔒 Sign out a device after it is not used for</span><select class="select" data-setting-select="sessionDays" style="width:auto;padding:4px 8px;" ${dis}>${[[1, '1 day'], [7, '7 days'], [15, '15 days'], [30, '30 days'], [90, '90 days']].map(([d, l]) => `<option value="${d}" ${Number(S().sessionDays || 30) === d ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="set-row"><span>💬 WhatsApp no. for "Forgot password" requests</span><input type="tel" class="input" data-setting-input="resetWhatsApp" maxlength="16" style="width:150px;padding:4px 8px;" value="${E(S().resetWhatsApp === undefined ? RESET_WA_DEFAULT : S().resetWhatsApp)}" ${dis}/></div>
       </div>
       <form id="change-pass-form" class="card stack-sm">
         <div class="label" style="margin:0;">Change my password · ${E(me().username)}</div>
@@ -1529,8 +1530,44 @@
     </div>`;
     h = h.replace('<button type="submit" class="btn btn-primary"', syncVerStrip + '<button type="submit" class="btn btn-primary"');
     const conn = `<div style="text-align:center;margin-top:6px;"><button type="button" data-action="connect-device" class="btn btn-ghost" style="font-size:11px;padding:6px 10px;">☁ ${isSyncConfigured() ? 'Connected to Google Sheets · Sync now' : 'Connect device to Google Sheets'}</button></div>`;
-    return h.indexOf('</form>') > 0 ? h.replace('</form>', '</form>' + conn) : h + conn;
+    const pwLinks = `<div class="row-between" style="margin-top:8px;gap:8px;"><button type="button" data-action="forgot-pass" class="btn btn-ghost" style="flex:1;font-size:12px;padding:8px 10px;">❓ Forgot password</button><button type="button" data-action="login-reset-pass" class="btn btn-ghost" style="flex:1;font-size:12px;padding:8px 10px;">🔑 Reset password</button></div>`;
+    return h.indexOf('</form>') > 0 ? h.replace('</form>', '</form>' + pwLinks + conn) : h + pwLinks + conn;
   };
+  /* v9.6.5: Forgot / Reset password on the login page.
+     Forgot = a WhatsApp request to the Admin (nobody can change a password without proving who they are).
+     Reset  = current (or temporary, given by the Admin) password -> own new password. */
+  const RESET_WA_DEFAULT = '';
+  function resetWaNumber() {
+    const v = S().resetWhatsApp; let d = String(v === undefined || v === null ? RESET_WA_DEFAULT : v).replace(/[^0-9]/g, '');
+    if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+    return d.length === 10 ? '91' + d : d.length > 10 ? d : '';
+  }
+  window.taskooResetWa = resetWaNumber;
+  // the Admin's device shares the number with the other devices (Settings sync), once the first sync is over
+  setTimeout(() => { try { if (RESET_WA_DEFAULT && state.currentUserId && isFullAccess() && S().resetWhatsApp === undefined) { S().resetWhatsApp = RESET_WA_DEFAULT; saveData(); } } catch (e) {} }, 90000);
+  const typedLogin = () => { const el = document.querySelector('#login-form [name="username"]'); return el && el.value !== el.defaultValue ? el.value.trim() : ''; }; // not the prefilled name
+  function openForgotPass() {
+    openModal('❓ Forgot password', `
+      <form id="forgot-pass-form" class="stack">
+        <div class="hint">This opens WhatsApp with a ready message to the Admin${resetWaNumber() ? ` (+${E(resetWaNumber())})` : ''}. Press <b>Send</b> there. The Admin checks it is you and gives you a temporary password.</div>
+        <div><label class="label">Username *</label><input name="username" class="input" required maxlength="60" autocomplete="username" value="${E(typedLogin())}"/></div>
+        <div><label class="label">Your name *</label><input name="fullName" class="input" required maxlength="80" autocomplete="name"/></div>
+        <div><label class="label">Your mobile no.</label><input name="mobile" type="tel" class="input" maxlength="16" autocomplete="tel"/></div>
+        <div class="hint">🔒 Never write a password in the message.</div>
+        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">💬 Send on WhatsApp</button></div>
+      </form>`);
+  }
+  function openLoginReset() {
+    openModal('🔑 Reset password', `
+      <form id="login-reset-form" class="stack">
+        <div class="hint">Enter your current password, or the temporary one from the Admin, then choose a new one (${PW_RULE}). If the Admin's password does not work yet, press "Sync now" on the login page first.</div>
+        <div><label class="label">Username *</label><input name="username" class="input" required autocomplete="username" value="${E(typedLogin())}"/></div>
+        <div><label class="label">Current / temporary password *</label><input name="current" type="password" class="input" required autocomplete="current-password"/></div>
+        <div><label class="label">New password *</label><input name="next" type="password" class="input" minlength="8" required autocomplete="new-password"/></div>
+        <div><label class="label">Confirm new password *</label><input name="confirm" type="password" class="input" minlength="8" required autocomplete="new-password"/></div>
+        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="forgot-pass">❓ Forgot it</button><button type="submit" class="btn btn-primary">Save &amp; Sign in</button></div>
+      </form>`);
+  }
   function openConnectModal() {
     const c = local.conn;
     openModal('Connect this device', `
@@ -1861,6 +1898,8 @@
         downloadFile(`form-${f.name.replace(/[^\w-]+/g, '_')}-v${n}.json`, JSON.stringify({ type: 'ambika-form', version: n, exportedAt: fmtIST(Date.now()) + ' IST', exportedBy: me().fullName, form: f }, null, 2), 'application/json');
         return;
       }
+      case 'forgot-pass': stop(e); openForgotPass(); return;
+      case 'login-reset-pass': stop(e); openLoginReset(); return;
       case 'reset-pass': {
         stop(e); if (!isFullAccess()) return; const u = appData.users.find(x => x.id === btn.dataset.uid); if (!u) return;
         openModal('Reset password · ' + u.fullName, `<form id="reset-pass-form" data-uid="${E(u.id)}" class="stack"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required/><div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Set password</button></div></form>`);
@@ -1963,6 +2002,40 @@
         return;
       }
       completeLogin(u);
+      return;
+    }
+
+    if (id === 'forgot-pass-form') {
+      stop(e);
+      const fd = new FormData(form); const val = k => String(fd.get(k) || '').replace(/[*_~`]/g, '').replace(/[ ]+/g, ' ').trim();
+      if (!val('username') || !val('fullName')) { showToast('Enter your username and name.', 'error'); return; }
+      const num = resetWaNumber();
+      const lines = ['*TASKOO · Password reset request*', '', 'Username: ' + val('username'), 'Name: ' + val('fullName')];
+      if (val('mobile')) lines.push('Mobile: ' + val('mobile'));
+      lines.push('Time: ' + fmtIST(Date.now()) + ' IST', '', 'I forgot my password. Please set a temporary password for me.', '', '_Admin: call the person to confirm before resetting (Users > Password)._');
+      const a = document.createElement('a'); a.href = window.taskooWaHref(num, lines.join(String.fromCharCode(10))); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      addLog('LOGIN', `Password reset requested on WhatsApp for @${val('username').toLowerCase()}`);
+      closeModal(); showToast(num ? 'WhatsApp opened. Press Send there.' : 'WhatsApp opened. Choose your Admin and press Send.', 'success');
+      return;
+    }
+
+    if (id === 'login-reset-form') {
+      stop(e);
+      const fd = new FormData(form); const name = String(fd.get('username') || '').trim().toLowerCase();
+      const cur = String(fd.get('current') || ''), next = String(fd.get('next') || '');
+      if (next !== String(fd.get('confirm') || '')) { showToast('Passwords do not match.', 'error'); return; }
+      if (isWeakPassword(next)) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
+      if (next === cur) { showToast('The new password must be different from the current one.', 'error'); return; }
+      const wait = lockedFor(name); // same wrong-password limit as the normal sign-in
+      if (wait) { showToast(`Too many wrong passwords. Try again in ${waitTxt(wait)}.`, 'error'); return; }
+      const u = appData.users.find(x => x.username.toLowerCase() === name);
+      if (!u || u.disabled || !verifyPassword(u, cur)) {
+        const f = noteFail(name); addLog('LOGIN', `Failed password reset for @${name || '?'} (${f.n} in a row)`);
+        showToast(f.n < 5 ? 'Username or current password is wrong.' : `Too many wrong passwords. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
+      }
+      clearFail(name); setPassword(u, next);
+      addLog('SETTINGS', `${u.fullName} reset the password on the login page`); saveData();
+      closeModal(); completeLogin(u);
       return;
     }
 
