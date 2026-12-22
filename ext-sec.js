@@ -168,33 +168,40 @@
   const MC_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 characters, so % 32 below is unbiased; no I, O, 0, 1
   const MC_MINS = [[10, '10 minutes'], [60, '1 hour'], [480, '8 hours'], [1440, '24 hours']];
   let mcShown = null; // { key, code } of the code just made on this device
+  const OTP_LEN = 6, OTP_MIN = 10;
   const mcNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const mcLive = m => !!(m && m.hash && Number(m.exp) > Date.now() && Number(m.at) < Date.now() + 10 * 60000);
   const isTop = u => u.role === 'Admin' || u.role === 'Developer';
   const mcCan = u => { const m = canAdmin() && appData.users.find(x => x.id === state.currentUserId); return !!m && !!u && u.id !== m.id && (u.role !== 'Developer' || m.role === 'Developer'); };
   /** null, or 'user' / 'all': which live master password `code` is for user u */
   function mcCheck(u, code) {
-    const c = mcNorm(code); if (!u || u.disabled || c.length !== 10) return null;
-    if (mcLive(u.masterCode) && verifyPassword({ passHash: u.masterCode.hash }, c)) return 'user';
-    if (!isTop(u) && mcLive(S().masterCode) && verifyPassword({ passHash: S().masterCode.hash }, c)) return 'all';
+    const c = mcNorm(code); if (!u || u.disabled || (c.length !== 10 && c.length !== OTP_LEN)) return null;
+    if (mcLive(u.masterCode) && c.length === (u.masterCode.otp ? OTP_LEN : 10) && verifyPassword({ passHash: u.masterCode.hash }, c)) return 'user';
+    if (c.length === 10 && !isTop(u) && mcLive(S().masterCode) && verifyPassword({ passHash: S().masterCode.hash }, c)) return 'all';
     return null;
   }
   /** after a sign-in with it: a one-user code is used up; the maker gets a notice */
   function mcUsed(u, kind) {
-    const m = kind === 'user' ? u.masterCode : S().masterCode; const by = m && m.by;
+    const m = kind === 'user' ? u.masterCode : S().masterCode; const by = m && m.by; const nm = m && m.otp ? 'OTP' : 'Master password';
     if (kind === 'user') { u.masterCode = null; u.updatedAt = Date.now(); }
-    addLog('LOGIN', `Master password used to sign in as ${u.fullName}`);
-    if (by && typeof notifyUser === 'function') notifyUser(by, '🔐 Master password used', `Sign-in as ${u.fullName} (@${u.username})`);
+    addLog('LOGIN', `${nm} used to sign in as ${u.fullName}`);
+    if (by && typeof notifyUser === 'function') notifyUser(by, `🔐 ${nm} used`, `Sign-in as ${u.fullName} (@${u.username})`);
     saveData();
   }
   function mcCard(u) {
     if (!mcCan(u)) return '';
     const mine = u.masterCode, all = S().masterCode; const show = mcShown && (mcShown.key === u.id || mcShown.key === 'ALL') ? mcShown : null;
     const line = (m, key, label) => mcLive(m) ? `<div class="row-between" style="font-size:12px;"><span>✓ ${label}: active till <b>${E(fmtISTShort(m.exp))}</b> · by ${E(m.by || '')}</span><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px;" data-sec-op="mcstop" data-id="${E(key)}">Stop</button></div>` : '';
-    return `<div class="card stack-sm" data-mc-card="${E(u.id)}">
+    const mob = otpMobile(u); const otpOn = mcLive(mine) && mine.otp;
+    return `<div class="card stack-sm">
+      <div class="label" style="margin:0;">📲 OTP on WhatsApp (forgot password)</div>
+      <div class="hint">Makes a one-time password and opens WhatsApp to ${mob ? `<b>${E(mob)}</b>` : 'a contact you choose (no mobile number is saved for this user)'}. Press Send there. ${E(u.fullName)} types it in Login › Reset password, is signed in and can set a new password.</div>
+      ${otpOn ? `<div class="row-between" style="font-size:12px;"><span>✓ OTP active till <b>${E(fmtISTShort(mine.exp))}</b></span><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px;" data-sec-op="mcstop" data-id="${E(u.id)}">Stop</button></div>` : ''}
+      <button type="button" class="btn btn-emerald" data-sec-op="otpsend" data-id="${E(u.id)}">📲 ${otpOn ? 'Send a new OTP' : 'Send OTP'} on WhatsApp</button></div>
+    <div class="card stack-sm" data-mc-card="${E(u.id)}">
       <div class="label" style="margin:0;">🔐 Master password (dynamic)</div>
       <div class="hint">Makes a new random password for signing in without the user's own password. It stops by itself after the time below.</div>
-      ${line(mine, u.id, 'For ' + E(u.fullName))}${line(all, 'ALL', 'For all users')}
+      ${line(mine && mine.otp ? null : mine, u.id, 'For ' + E(u.fullName))}${line(all, 'ALL', 'For all users')}
       ${show ? `<div style="text-align:center;font-size:22px;font-weight:800;letter-spacing:2px;padding:10px;border-radius:10px;background:var(--bg-input);user-select:all;" class="mono" data-mc-code>${E(show.code)}</div>
         <div class="hint" style="font-weight:700;">Shown only now, on this device. Share it privately. Other devices accept it after they sync.</div>
         <div class="row" style="gap:6px;"><button type="button" class="btn btn-ghost" data-sec-op="mccopy">📋 Copy</button><button type="button" class="btn btn-ghost" data-sec-op="mchide">Hide</button></div>` : ''}
@@ -214,6 +221,21 @@
     mcShown = { key: all ? 'ALL' : u.id, code: c.slice(0, 5) + '-' + c.slice(5) };
     addLog('SETTINGS', `Master password made for ${all ? 'all users' : u.fullName} (valid ${mins} min)`); saveData(); render();
   }
+  function otpMobile(u) { const d = (appData.devices || []).find(x => x.userId === u.id && x.mobile); return String(u.mobile || (d && d.mobile) || '').trim(); }
+  /** v9.7.0: the OTP is made on the Admin's device and goes to the user's own number, so only that person gets it */
+  function otpSend(uid) {
+    const u = appData.users.find(x => x.id === uid); if (!mcCan(u)) return;
+    const a = new Uint8Array(OTP_LEN); crypto.getRandomValues(a); const c = Array.from(a, x => MC_CHARS[x % 32]).join('');
+    const now = Date.now(); const exp = now + OTP_MIN * 60000;
+    u.masterCode = { hash: makePassHash(c), at: now, exp, by: appData.users.find(x => x.id === state.currentUserId).fullName, otp: true }; u.updatedAt = now;
+    if (mcShown && mcShown.key === u.id) mcShown = null;
+    addLog('SETTINGS', `OTP made for ${u.fullName} (valid ${OTP_MIN} min)`); saveData();
+    if (window.isSyncConfigured && isSyncConfigured() && window.syncNow) window.syncNow({ onlyTables: ['Users'] });
+    let num = otpMobile(u).replace(/[^0-9]/g, ''); if (num.length === 11 && num[0] === '0') num = num.slice(1); if (num.length === 10) num = '91' + num; if (num.length < 11) num = '';
+    const text = ['*TASKOO OTP: ' + c + '*', '', 'Name: ' + u.fullName, 'Username: ' + u.username, 'Valid till: ' + fmtIST(exp) + ' IST (' + OTP_MIN + ' minutes, one time)', '', 'TASKOO login page > Reset password > type this OTP, then set your new password.', 'Do not share this OTP with anyone.'].join(String.fromCharCode(10));
+    const l = document.createElement('a'); l.href = window.taskooWaHref(num, text); l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove();
+    render(); showToast(num ? `WhatsApp opened for ${u.fullName}. Press Send there.` : 'WhatsApp opened. Choose the person and press Send.', 'success');
+  }
   function mcStop(key) {
     const u = key === 'ALL' ? null : appData.users.find(x => x.id === key);
     if (key === 'ALL') S().masterCode = null; else { if (!mcCan(u)) return; u.masterCode = null; u.updatedAt = Date.now(); }
@@ -229,6 +251,7 @@
     if (op === 'refresh') return refresh();
     if (op === 'mcnew') return mcNew(b);
     if (op === 'mcstop') return mcStop(id);
+    if (op === 'otpsend') return otpSend(id);
     if (op === 'mchide') { mcShown = null; return render(); }
     if (op === 'mccopy') { if (mcShown) navigator.clipboard.writeText(mcShown.code).then(() => showToast('Copied ✓', 'success'), () => showToast('Copy failed. Select the password and copy it.', 'error')); return; }
     if (op === 'speedtest') { showToast('Running speed test…', 'info'); setTimeout(speedTest, 50); return; }

@@ -889,7 +889,7 @@
   }
   function refreshPanel() {
     const el = document.querySelector('#modal-root [data-panel]');
-    if (!el || state.screen !== 'details' || PANEL.parts.taskId !== state.selectedTaskId) return;
+    if (!el || state.screen !== 'details' || PANEL.parts.taskId !== state.selectedTaskId || (window.taskooPanelEditing && window.taskooPanelEditing())) return;
     const html = PANEL.parts[el.dataset.panel]; if (html != null) el.innerHTML = html;
   }
   window.refreshTaskPanel = refreshPanel;
@@ -1549,7 +1549,7 @@
   function openForgotPass() {
     openModal('❓ Forgot password', `
       <form id="forgot-pass-form" class="stack">
-        <div class="hint">This opens WhatsApp with a ready message to the Admin${resetWaNumber() ? ` (+${E(resetWaNumber())})` : ''}. Press <b>Send</b> there. The Admin checks it is you and gives you a temporary password.</div>
+        <div class="hint">This opens WhatsApp with a ready message to the Admin${resetWaNumber() ? ` (+${E(resetWaNumber())})` : ''}. Press <b>Send</b> there. The Admin checks it is you and sends an <b>OTP</b> to your WhatsApp.</div>
         <div><label class="label">Username *</label><input name="username" class="input" required maxlength="60" autocomplete="username" value="${E(typedLogin())}"/></div>
         <div><label class="label">Your name *</label><input name="fullName" class="input" required maxlength="80" autocomplete="name"/></div>
         <div><label class="label">Your mobile no.</label><input name="mobile" type="tel" class="input" maxlength="16" autocomplete="tel"/></div>
@@ -1557,15 +1557,24 @@
         <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">💬 Send on WhatsApp</button></div>
       </form>`);
   }
-  function openLoginReset() {
+  function openLoginReset(name) {
     openModal('🔑 Reset password', `
       <form id="login-reset-form" class="stack">
-        <div class="hint">Enter your current password, or the temporary / master password from the Admin, then choose a new one (${PW_RULE}). If the Admin's password does not work yet, press "Sync now" on the login page first.</div>
-        <div><label class="label">Username *</label><input name="username" class="input" required autocomplete="username" value="${E(typedLogin())}"/></div>
-        <div><label class="label">Current / temporary password *</label><input name="current" type="password" class="input" required autocomplete="current-password"/></div>
-        <div><label class="label">New password *</label><input name="next" type="password" class="input" minlength="8" required autocomplete="new-password"/></div>
-        <div><label class="label">Confirm new password *</label><input name="confirm" type="password" class="input" minlength="8" required autocomplete="new-password"/></div>
-        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="forgot-pass">❓ Forgot it</button><button type="submit" class="btn btn-primary">Save &amp; Sign in</button></div>
+        <div class="hint">Type the <b>OTP</b> the Admin sent on WhatsApp (valid 10 minutes, one time). You are signed in and can then set a new password. Your current password works here too.</div>
+        <div><label class="label">Username *</label><input name="username" class="input" required autocomplete="username" value="${E(name || typedLogin())}"/></div>
+        <div><label class="label">OTP or current password *</label><input name="current" type="password" class="input" required autocomplete="one-time-code" style="letter-spacing:3px;font-weight:800;text-align:center;font-size:17px;"/></div>
+        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="forgot-pass">📲 No OTP yet? Ask Admin</button><button type="submit" class="btn btn-primary">Verify &amp; Sign in</button></div>
+      </form>`);
+  }
+  /** after an OTP / current-password check on the login page: this user may set a new password once, without typing the old one */
+  let pwGrant = null; // { uid, till }
+  function openNewPass(u) {
+    openModal('🔑 Set a new password', `
+      <form id="otp-pass-form" class="stack">
+        <div class="hint">✓ Verified. Hi ${E(u.fullName)}, choose your new password (${PW_RULE}).</div>
+        <input name="next" type="password" class="input" placeholder="New password" minlength="8" required autocomplete="new-password"/>
+        <input name="confirm" type="password" class="input" placeholder="Confirm new password" minlength="8" required autocomplete="new-password"/>
+        <div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="close-modal">Later</button><button type="submit" class="btn btn-primary">Change password</button></div>
       </form>`);
   }
   function openConnectModal() {
@@ -2018,34 +2027,53 @@
       const num = resetWaNumber();
       const lines = ['*TASKOO · Password reset request*', '', 'Username: ' + val('username'), 'Name: ' + val('fullName')];
       if (val('mobile')) lines.push('Mobile: ' + val('mobile'));
-      lines.push('Time: ' + fmtIST(Date.now()) + ' IST', '', 'I forgot my password. Please set a temporary password for me.', '', '_Admin: call the person to confirm before resetting (Users > Password)._');
+      lines.push('Time: ' + fmtIST(Date.now()) + ' IST', '', 'I forgot my password. Please send me an OTP.', '', '_Admin: confirm it is this person, then Users > (user) > Password > Send OTP on WhatsApp._');
       const a = document.createElement('a'); a.href = window.taskooWaHref(num, lines.join(String.fromCharCode(10))); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
       addLog('LOGIN', `Password reset requested on WhatsApp for @${val('username').toLowerCase()}`);
-      closeModal(); showToast(num ? 'WhatsApp opened. Press Send there.' : 'WhatsApp opened. Choose your Admin and press Send.', 'success');
+      openLoginReset(val('username')); showToast(num ? 'WhatsApp opened. Press Send there.' : 'WhatsApp opened. Choose your Admin and press Send.', 'success');
       return;
     }
 
     if (id === 'login-reset-form') {
       stop(e);
       const fd = new FormData(form); const name = String(fd.get('username') || '').trim().toLowerCase();
-      const cur = String(fd.get('current') || ''), next = String(fd.get('next') || '');
-      if (next !== String(fd.get('confirm') || '')) { showToast('Passwords do not match.', 'error'); return; }
-      if (isWeakPassword(next)) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
-      if (next === cur) { showToast('The new password must be different from the current one.', 'error'); return; }
+      const cur = String(fd.get('current') || '');
       const wait = lockedFor(name); // same wrong-password limit as the normal sign-in
       if (wait) { showToast(`Too many wrong passwords. Try again in ${waitTxt(wait)}.`, 'error'); return; }
-      const u = appData.users.find(x => x.username.toLowerCase() === name);
-      const own = !!u && !u.disabled && verifyPassword(u, cur);
-      // a master password made only for this user can also replace a forgotten one (the all-users one cannot)
-      const mk = !own && window.taskooMaster && window.taskooMaster.check(u, cur) === 'user';
-      if (!own && !mk) {
-        const f = noteFail(name); addLog('LOGIN', `Failed password reset for @${name || '?'} (${f.n} in a row)`);
-        showToast(f.n < 5 ? 'Username or current password is wrong.' : `Too many wrong passwords. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
-      }
-      clearFail(name); setPassword(u, next);
-      closeModal(); completeLogin(u); // sign in first, so the logs carry this user's name
-      if (mk) window.taskooMaster.used(u, 'user');
-      addLog('SETTINGS', `${u.fullName} reset the password on the login page`); saveData();
+      const check = () => {
+        const u = appData.users.find(x => x.username.toLowerCase() === name); if (!u || u.disabled) return null;
+        if (verifyPassword(u, cur)) return { u, own: true };
+        // an OTP or a master password made only for this user (the all-users one cannot change a password)
+        return window.taskooMaster && window.taskooMaster.check(u, cur) === 'user' ? { u, own: false } : null;
+      };
+      const done = ok => {
+        if (!ok) {
+          const f = noteFail(name); addLog('LOGIN', `Failed password reset for @${name || '?'} (${f.n} in a row)`);
+          showToast(f.n < 5 ? 'Username or OTP is wrong, or the OTP has expired.' : `Too many wrong tries. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
+        }
+        const u = ok.u; clearFail(name); closeModal(); completeLogin(u); // sign in first, so the logs carry this user's name
+        if (!ok.own) window.taskooMaster.used(u, 'user');
+        pwGrant = { uid: u.id, till: Date.now() + 15 * 60000 };
+        setTimeout(() => { if (state.currentUserId === u.id) openNewPass(u); }, 250);
+      };
+      const hit = check(); if (hit) { done(hit); return; }
+      // the OTP may be only seconds old: get the users once from the Google Sheet, then check again
+      if (isSyncConfigured() && navigator.onLine !== false && window.syncNow) {
+        const b = form.querySelector('[type="submit"]'); if (b) { b.disabled = true; b.textContent = 'Checking…'; }
+        Promise.resolve(window.syncNow({ onlyTables: ['Users'] })).catch(() => {}).then(() => { if (b) { b.disabled = false; b.textContent = 'Verify & Sign in'; } if (state.screen === 'login') done(check()); });
+      } else done(null);
+      return;
+    }
+
+    if (id === 'otp-pass-form') {
+      stop(e);
+      const u = me(); const fd = new FormData(form); const next = String(fd.get('next') || '');
+      if (!pwGrant || !u || pwGrant.uid !== u.id || Date.now() > pwGrant.till) { closeModal(); showToast('Time is over. Please use Reset password again.', 'error'); return; }
+      if (next !== String(fd.get('confirm') || '')) { showToast('Passwords do not match.', 'error'); return; }
+      if (isWeakPassword(next)) { showToast('Choose a stronger password: ' + PW_RULE + '.', 'error'); return; }
+      pwGrant = null; setPassword(u, next); setSession(u.id);
+      addLog('SETTINGS', `${u.fullName} set a new password after Reset password`); saveData();
+      closeModal(); showToast('Password changed ✓', 'success'); render();
       return;
     }
 

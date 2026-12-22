@@ -240,6 +240,12 @@
   .rq-seg button{border:1px solid var(--border);background:var(--bg-input);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
   .rq-seg button.on{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff}
   .rq-acts{display:flex;gap:6px;flex-wrap:wrap}
+  .rq-edit.dirty .rq-clean{display:none!important}
+  .rq-edit:not(.dirty) .rq-need-save{display:none!important}
+  .rq-edit.just-saved .rq-wa-row{animation:rqPop .5s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes rqPop{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+  .rq-under-h{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:4px}
+  .rq-under-h span{flex:1;height:1px;background:var(--border)}
   .rq-acts .btn{padding:4px 10px;font-size:11.5px}
   .rq-acts .rq-wa-a{color:#25D366;border-color:rgba(37,211,102,.35)}
   .rq-acts .rq-del-a{color:#ef4444;border-color:rgba(239,68,68,.35)}
@@ -293,6 +299,33 @@
     const days = document.querySelector('[data-rq="days"]');
     if (days) days.value = d.validDate ? String(daysBetween(ymdOf(d.dateTime), d.validDate)) : '';
     document.querySelectorAll('.rq-chips [data-rq-plus]').forEach(b => b.classList.toggle('on', !!d.validDate && daysBetween(ymdOf(d.dateTime), d.validDate) === +b.dataset.rqPlus));
+  }
+
+  /* v9.7.0: the saved form of a quote / draft; a draft is "dirty" until it is saved */
+  function dataOf(d) {
+    const sIds = salesIds(d);
+    return { dateTime: String(d.dateTime || '').slice(0, 19), salesUserIds: sIds, salesUserId: sIds[0] || '', salesPerson: sIds.map(id => (userById(id) || {}).username).filter(Boolean).join(', '), segment: d.segment || '', department: d.department || '', notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
+  }
+  function isDirty(d) {
+    const o = d && d.id && appData.quotes.find(x => x.id === d.id); if (!o) return true;
+    if (!canEdit(o)) return false;
+    return JSON.stringify(dataOf(d)) !== JSON.stringify(dataOf(toDraft(o)));
+  }
+  /** WhatsApp buttons show only for a saved quote; any change hides them until Save */
+  function refreshDirty() {
+    const w = document.querySelector('.rq-edit'); const d = state.quoteDraft; if (!w || !d) return;
+    const x = isDirty(d); w.classList.toggle('dirty', x);
+    const c = w.querySelector('[data-action="rq-cancel"]'); if (c) c.textContent = x ? '‹ Cancel' : '‹ Back';
+  }
+  function leaveDraft(then) {
+    if (!state.quoteDraft || !isDirty(state.quoteDraft)) return then();
+    openConfirm('Discard changes?', 'Unsaved changes in this rate quote will be lost.', 'Discard', () => { closeModal(); then(); });
+  }
+  /** report + latest quotes under the form */
+  function underForm() {
+    const list = filteredQuotes(); const N = 15;
+    return `<div class="stack rq-under"><div class="rq-under-h"><span></span><b>📊 Rate quotation report</b><span></span></div>${reportPanel(list)}
+      ${countLine(list)}${body(list.slice(0, N))}${list.length > N ? `<button type="button" class="btn btn-ghost" data-action="rq-cancel" style="align-self:center;">Show all ${list.length} quotes ›</button>` : ''}</div>`;
   }
 
   /* ---------- screens ---------- */
@@ -477,11 +510,12 @@
     const tags = [...new Set(appData.quotes.map(q => q.tag).filter(Boolean))].slice(0, 80);
     const purposes = [...new Set(appData.quotes.map(q => q.purpose).filter(Boolean))].slice(0, 80);
     const days = d.validDate ? daysBetween(ymdOf(d.dateTime), d.validDate) : '';
-    return `<div class="stack rq-wrap">
+    const dirty = isDirty(d);
+    return `<div class="stack rq-wrap rq-edit ${dirty ? 'dirty' : ''}">
       <div class="card row-between" style="gap:8px;">
-        <button type="button" class="btn btn-ghost" data-action="rq-cancel" style="padding:6px 10px;">‹ ${ro ? 'Back' : 'Cancel'}</button>
+        <button type="button" class="btn btn-ghost" data-action="rq-cancel" style="padding:6px 10px;">‹ ${ro || !dirty ? 'Back' : 'Cancel'}</button>
         <b style="font-size:14px;">🧾 ${d.id ? 'Rate Quote #' + E(d.no) : 'New Rate Quote'}</b>
-        ${ro ? '<span></span>' : '<button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">Save</button>'}
+        ${ro ? '<span></span>' : '<span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost rq-clean" data-action="rq-new" style="padding:7px 12px;">＋ New</button><button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">Save</button></span>'}
       </div>
       <form id="rq-form" class="card rq-form" autocomplete="off" onsubmit="return false">
         <div class="rq-f"><label>Rate_quote_id<b>*</b></label><input class="input" value="${E(d.no)}" readonly tabindex="-1"/></div>
@@ -498,14 +532,17 @@
         <div class="rq-f"><label>Purpose</label><input class="input" list="rq-purposes" data-rq="purpose" value="${E(d.purpose || '')}" ${dis}/></div>
         <div class="rq-f"><label>Tag</label><input class="input" list="rq-tags" data-rq="tag" value="${E(d.tag || '')}" ${dis}/></div>
         <div class="rq-f"><label>Created by</label><input class="input" value="${E(creator ? creator.username + (creator.fullName ? ' — ' + creator.fullName : '') : (d.createdBy || ''))}" readonly tabindex="-1"/></div>
-        <div class="rq-f"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button><button type="button" class="rq-pickbtn" data-action="rq-pick" data-nodept title="Choose any contact or group inside WhatsApp">📤 Pick contact / group in WhatsApp</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
+        <div class="rq-f rq-need-save"><label>WhatsApp</label><div class="hint">💾 Save this rate quote first. The WhatsApp buttons show after it is saved.</div></div>
+        <div class="rq-f rq-clean rq-wa-row"><label>WhatsApp</label><div class="rq-wa"><select class="input" id="rq-form-tpl" title="WhatsApp template">${T.map(t => `<option value="${E(t.id)}" ${t.id === tplSel ? 'selected' : ''}>📝 ${E(t.name)}</option>`).join('')}</select>${noEmoBox()}<button type="button" class="rq-wabtn" data-action="rq-share">📤 WhatsApp${salesIds(d).length > 1 ? ' (' + salesIds(d).length + ')' : ''}</button><button type="button" class="rq-pickbtn" data-action="rq-pick" data-nodept title="Choose any contact or group inside WhatsApp">📤 Pick contact / group in WhatsApp</button>${canTpl() ? '<button type="button" class="btn btn-ghost" data-action="rq-tpledit-form" title="Edit templates" style="padding:9px 11px;">⚙</button>' : ''}</div></div>
         ${d.id && !ro && canEdit(d) ? '<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-ghost" data-action="rq-delete" style="color:#ef4444;padding:6px 10px;font-size:12px;">🗑 Delete quote</button></div>' : ''}
       </form>
       <datalist id="rq-tags">${tags.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
       <datalist id="rq-purposes">${purposes.map(n => `<option value="${E(n)}"></option>`).join('')}</datalist>
+      ${underForm()}
     </div>`;
   }
 
+  function toTop() { const s = document.querySelector('.screen-scroll'); if (s) s.scrollTop = 0; }
   function renderQuote() {
     if (state.quoteDraft) return renderEditor(state.quoteDraft);
     return renderList();
@@ -539,8 +576,7 @@
     if (!d.dateTime) { showToast('Enter the date & time.', 'error'); return null; }
     if (fieldReq('SEGMENT') && !d.segment) { showToast(`Select the ${fieldLabel('SEGMENT', 'segment').toLowerCase()}.`, 'error'); return null; }
     if (fieldReq('GROUP') && !d.department) { showToast(`Select the ${fieldLabel('GROUP', 'department').toLowerCase()}.`, 'error'); return null; }
-    const sIds = salesIds(d);
-    const data = { dateTime: String(d.dateTime).slice(0, 19), salesUserIds: sIds, salesUserId: sIds[0] || '', salesPerson: sIds.map(id => (userById(id) || {}).username).filter(Boolean).join(', '), segment: d.segment || '', department: d.department || '', notes: String(d.notes || '').trim(), purpose: String(d.purpose || '').trim(), tag: String(d.tag || '').trim().toUpperCase(), validDate: d.validDate || '' };
+    const data = dataOf(d);
     let q = d.id && appData.quotes.find(x => x.id === d.id);
     if (q) {
       if (!canEdit(q)) { showToast('Only the creator, sales person or Admin can edit this quote.', 'error'); return null; }
@@ -556,6 +592,7 @@
     delete q.whatsapp;
     state.quoteDraft = keep ? toDraft(q) : null;
     window.saveData(); render();
+    const ed = document.querySelector('.rq-edit'); if (ed) ed.classList.add('just-saved');
     showToast(`✅ Rate Quote #${q.no} saved`, 'success');
     return q;
   }
@@ -568,6 +605,7 @@
     det.querySelector('summary').innerHTML = names.length ? `<b>${names.length}</b> <span>${E(names.join(', '))}</span>` : `<span class="dd-ph">${E(scope ? `Select from ${scope}…` : 'Select username…')}</span>`;
     const c = det.querySelector('.dd-cnt'); if (c) c.textContent = names.length + ' selected';
     det.querySelectorAll('[data-rq-sp]').forEach(x => { x.checked = salesIds(d).includes(x.dataset.rqSp); x.closest('label').classList.toggle('on', x.checked); });
+    refreshDirty();
     const wb = document.querySelector('.rq-wabtn'); if (wb) wb.textContent = '📤 WhatsApp' + (names.length > 1 ? ` (${names.length})` : '');
   }
   function spToggle(id, on) {
@@ -590,7 +628,7 @@
     if (k === 'days') {
       const n = parseInt(e.target.value, 10);
       if (!isNaN(n) && n >= 0) { d.validDate = addDays(ymdOf(d.dateTime), n); d.validAuto = false; const vd = document.querySelector('[data-rq="validDate"]'); if (vd) vd.value = d.validDate; }
-      refreshDerived(); return;
+      refreshDerived(); refreshDirty(); return;
     }
     const before = ymdOf(d.dateTime);
     syncFromDom();
@@ -599,7 +637,7 @@
       d.validDate = addDays(ymdOf(d.dateTime), validDays());
       const vd = document.querySelector('[data-rq="validDate"]'); if (vd) vd.value = d.validDate;
     }
-    refreshDerived();
+    refreshDerived(); refreshDirty();
   }, true);
   document.addEventListener('change', e => {
     const k = e.target.dataset && e.target.dataset.rq;
@@ -653,24 +691,24 @@
         if (!q || !canEdit(q)) return;
         openConfirm('Delete rate quote?', `Rate Quote #${q.no} will be deleted.`, 'Delete', () => {
           appData.quotes = appData.quotes.filter(y => y.id !== q.id);
+          if (state.quoteDraft && state.quoteDraft.id === q.id) state.quoteDraft = null;
           addLog('DELETED', `Deleted Rate Quote #${q.no}`);
           closeModal(); window.saveData(); render();
           showToast(`Rate Quote #${q.no} deleted`, 'success');
         });
         return;
       }
-      case 'rq-new': state.quoteDraft = newDraft(); render(); return;
-      case 'rq-open': if (q && canSee(q)) { state.quoteDraft = toDraft(q); render(); } return;
-      case 'rq-save': save(); return;
+      case 'rq-new': leaveDraft(() => { state.quoteDraft = newDraft(); render(); toTop(); }); return;
+      case 'rq-open': if (q && canSee(q)) leaveDraft(() => { state.quoteDraft = toDraft(q); render(); toTop(); }); return;
+      case 'rq-save': save(true); return; // stay on the quote: its WhatsApp buttons show now
       case 'rq-sp-done': { const det = document.getElementById('rq-sales-dd'); if (det) det.open = false; return; }
       case 'rq-sp-clear': if (state.quoteDraft) { state.quoteDraft.salesUserIds = []; spSummary(); } return;
       case 'rq-sp-all': if (state.quoteDraft) { const vis = [...document.querySelectorAll('#rq-sales-dd .dd-list label')].filter(l => l.style.display !== 'none').map(l => l.querySelector('[data-rq-sp]').dataset.rqSp); state.quoteDraft.salesUserIds = [...new Set(salesIds(state.quoteDraft).concat(vis))]; spSummary(); } return;
-      case 'rq-tpledit-form': { if (!canTpl()) return; const d = state.quoteDraft; const orig = d && d.id && appData.quotes.find(x => x.id === d.id); const x = orig && !canEdit(orig) ? orig : save(true); if (x) { openShare(x, { tpl: state.rqFormTpl }); renderTplEditor(); } return; }
+      case 'rq-tpledit-form': { if (!canTpl()) return; const d = state.quoteDraft; const orig = d && d.id && appData.quotes.find(x => x.id === d.id); if (!orig || isDirty(d)) { showToast('Save the rate quote first.', 'error'); return; } openShare(orig, { tpl: state.rqFormTpl }); renderTplEditor(); return; }
       case 'rq-share': {
         const d = state.quoteDraft; if (!d) return;
-        const orig = d.id && appData.quotes.find(x => x.id === d.id);
-        const x = orig && !canEdit(orig) ? orig : save(true);
-        if (!x) return;
+        const x = d.id && appData.quotes.find(z => z.id === d.id);
+        if (!x || isDirty(d)) { showToast('Save the rate quote first.', 'error'); return; }
         const tplId = state.rqFormTpl || tpls()[0].id;
         const R = salesIds(x).map(userById).filter(Boolean);
         const withNo = R.filter(u => normPhone(u.mobile));
@@ -686,9 +724,8 @@
       }
       case 'rq-pick': { // v9.5.5: open WhatsApp without a number — choose any contact / group there
         const d = state.quoteDraft; if (!d) return;
-        const orig = d.id && appData.quotes.find(x => x.id === d.id);
-        const x = orig && !canEdit(orig) ? orig : save(true);
-        if (!x) return;
+        const x = d.id && appData.quotes.find(z => z.id === d.id);
+        if (!x || isDirty(d)) { showToast('Save the rate quote first.', 'error'); return; }
         const t = tpls().find(z => z.id === (state.rqFormTpl || tpls()[0].id)) || tpls()[0];
         logShare(x, 'WhatsApp contact / group', '', t.name);
         addLog('WHATSAPP', `Rate Quote #${x.no} shared on WhatsApp`);
@@ -699,7 +736,7 @@
       case 'rq-cancel': {
         const d = state.quoteDraft; const orig = d && d.id && appData.quotes.find(x => x.id === d.id);
         const ro = orig && !canEdit(orig);
-        if (ro) { state.quoteDraft = null; render(); return; }
+        if (ro || !isDirty(d)) { state.quoteDraft = null; render(); return; }
         openConfirm('Discard changes?', 'Unsaved changes in this rate quote will be lost.', 'Discard', () => { state.quoteDraft = null; closeModal(); render(); });
         return;
       }

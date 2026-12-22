@@ -14,12 +14,12 @@
   const css = document.createElement('style');
   css.textContent = `
   .rep-root{--rp-s1:#338ced;--rp-s2:#e76624;--rp-good:#10B981;--rp-warn:#F59E0B;--rp-bad:#EF4444;--rp-grid:rgba(148,163,184,.18);--rp-gap:var(--bg-card,#1E293B)}
-  [data-theme="light"] .rep-root{--rp-s1:#257de0;--rp-s2:#f47230;--rp-good:#059669;--rp-warn:#B45309;--rp-bad:#DC2626;--rp-grid:rgba(15,23,42,.10);--rp-gap:#fff}
+  [data-theme="light"] .rep-root,html[data-ui="light"] .rep-root{--rp-s1:#257de0;--rp-s2:#f47230;--rp-good:#059669;--rp-warn:#B45309;--rp-bad:#DC2626;--rp-grid:rgba(15,23,42,.10);--rp-gap:#fff}
   .rep-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .rep-filters select,.rep-filters input{padding:6px 8px;font-size:12px;border-radius:9px;border:1px solid var(--border);background:var(--bg-input);color:inherit}
   .rep-filters .on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .rep-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
-  .rep-kpi{padding:10px 11px;cursor:pointer;text-align:left}
+  .rep-kpi{color:var(--text-main);padding:10px 11px;cursor:pointer;text-align:left}
   .rep-kpi .k{font-size:10.5px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.3px}
   .rep-kpi .v{font-size:22px;font-weight:800;margin-top:3px;line-height:1.1}
   .rep-kpi .s{font-size:10.5px;color:var(--text-muted);margin-top:2px}

@@ -200,6 +200,7 @@
     root.style.setProperty('--anim-k', String({ fast: 0.6, normal: 1, slow: 1.6 }[p.animSpeed] || 1));
     if (loggedIn()) bridge('setAlarmPrefs', JSON.stringify({ sound: p.alarmSound, uri: p.alarmUri, title: p.alarmTitle, vibrate: !!p.vibrate, insistent: true, snoozeMin: Number(p.snoozeMin) || 10,
       vibPattern: VIB_PATTERNS[p.vibPattern] || VIB_PATTERNS.normal, vibName: p.vibPattern || 'normal', notifVibrate: !!p.notifVibrate, lockShow: p.lockShow || 'full', lockPopup: p.lockPopup !== false, notifFields: p.notifFields, lockFields: p.lockFields, fieldTags: (window.NOTIF_FIELDS || []).map(f => [f[0], f[1] + ' ' + f[2] + ':']) }));
+    if (window.taskooUi) window.taskooUi.paint();
   }
   window.applyUserPrefs = applyPrefs;
   window.myNotifKeys = () => (loggedIn() ? prefsOf(me()).notifFields : null);
@@ -207,7 +208,7 @@
   /* ---------------------------------------------------------------------------
      2b. DEVELOPER: one fixed theme for all users + app icon / logo for everyone
      --------------------------------------------------------------------------- */
-  function themeLock() { const l = S().themeLock; return l && l.on && THEMES.some(t => t.id === l.theme) ? l.theme : ''; }
+  function themeLock() { const ui = window.taskooUi && window.taskooUi.theme(); if (ui) return ui; /* v9.7.0: Theme Studio */ const l = S().themeLock; return l && l.on && THEMES.some(t => t.id === l.theme) ? l.theme : ''; }
   window.themeLock = themeLock;
   let brandApplied = null;
   function applyBrand() {
@@ -485,7 +486,7 @@ ${E(up.notes)}</div>` : ''}
     const l = S().themeLock || {};
     return `<div class="card stack-sm">
       <div class="set-row"><span><b>🔒 Same theme for all users</b><div class="hint">When on, every user gets this theme and cannot change it.</div></span>${sw(!!l.on, 'data-theme-lock="on"')}</div>
-      <div class="set-row"><span>Theme for everyone</span><select class="select" data-theme-lock="theme" style="width:auto;padding:4px 8px;">${THEMES.map(t => `<option value="${t.id}" ${(l.theme || state.theme) === t.id ? 'selected' : ''}>${E(t.name)}</option>`).join('')}</select></div>
+      <div class="set-row"><span>Theme for everyone</span><select class="select" data-theme-lock="theme" style="width:auto;padding:4px 8px;">${THEMES.filter(t => !t.studio).map(t => `<option value="${t.id}" ${(l.theme || state.theme) === t.id ? 'selected' : ''}>${E(t.name)}</option>`).join('')}</select></div>
     </div>`;
   }
   function saveThemeLock(patch) {
@@ -1241,9 +1242,9 @@ ${E(up.notes)}</div>` : ''}
         <button type="submit" class="btn btn-primary">${ICONS.save} Save profile</button>
       </form>
       <div class="card stack-sm">
-        <div class="row-between"><div class="label" style="margin:0;">🎨 Theme</div><span class="hint">${THEMES.length} themes · saved for you on every phone</span></div>
-        ${themeLock() ? `<div class="hint" style="color:var(--amber);">🔒 Theme is fixed by the Developer for all users${u.role === 'Developer' ? ' · picking one here changes it for everyone' : ''}.</div>` : ''}
-        <div class="theme-grid">${THEMES.map(t => `<button data-action="set-theme" data-val="${t.id}" class="theme-card ${state.theme === t.id ? 'on' : ''}" ${themeLock() && u.role !== 'Developer' ? 'disabled style="opacity:.55;cursor:not-allowed;"' : ''}><div class="swatch">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</div>${state.theme === t.id ? '✓ ' : ''}${E(t.name)}</button>`).join('')}</div>
+        <div class="row-between"><div class="label" style="margin:0;">🎨 Theme</div><span class="hint">${THEMES.filter(t => !t.studio).length} themes · saved for you on every phone</span></div>
+        ${window.taskooUi && window.taskooUi.theme() ? '<div class="hint" style="color:var(--amber);">🔒 Theme and animations are set by the Admin in Theme Studio for all users.</div>' : themeLock() ? `<div class="hint" style="color:var(--amber);">🔒 Theme is fixed by the Developer for all users${u.role === 'Developer' ? ' · picking one here changes it for everyone' : ''}.</div>` : ''}
+        <div class="theme-grid">${THEMES.filter(t => !t.studio).map(t => `<button data-action="set-theme" data-val="${t.id}" class="theme-card ${state.theme === t.id ? 'on' : ''}" ${themeLock() && u.role !== 'Developer' ? 'disabled style="opacity:.55;cursor:not-allowed;"' : ''}><div class="swatch">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</div>${state.theme === t.id ? '✓ ' : ''}${E(t.name)}</button>`).join('')}</div>
       </div>
       <div class="card stack-sm">
         <div class="row-between"><div class="label" style="margin:0;">🔠 Font size</div><b>${p.fontScale}%</b></div>
@@ -1703,7 +1704,7 @@ ${E(up.notes)}</div>` : ''}
     return MASTER.map((t, i) => {
       const c = saved[t.id] || {};
       return Object.assign({}, t, {
-        roles: Array.isArray(c.roles) ? c.roles : DEV_ONLY.includes(t.id) ? ['Developer'] : t.id === 'my-settings' ? MENU_ROLES.filter(r => r !== 'Developer') : MENU_ROLES.slice(),
+        roles: Array.isArray(c.roles) ? c.roles : DEV_ONLY.includes(t.id) ? ['Developer'] : t.id === 'theme-studio' ? ['Admin', 'Developer'] : t.id === 'my-settings' ? MENU_ROLES.filter(r => r !== 'Developer') : MENU_ROLES.slice(),
         place: c.place || 'side', order: typeof c.order === 'number' ? c.order : i
       });
     }).sort((a, b) => a.order - b.order);
@@ -1711,6 +1712,7 @@ ${E(up.notes)}</div>` : ''}
   function canSee(id, u) {
     u = u || me(); if (!u) return false;
     if (u.role === 'Developer') return true;
+    if (id === 'theme-studio' && u.role !== 'Admin' && u.role !== 'Developer') return false; // only an Admin can change the look
     const pa = (u.pageAccess || {})[id];
     if (pa === 'allow') return true;
     if (pa === 'deny') return false;
@@ -2248,8 +2250,8 @@ ${E(up.notes)}</div>` : ''}
     const a = el.dataset.action, id = el.dataset.id, val = el.dataset.val;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     switch (a) {
-      case 'set-theme': stop(); if (themeLock()) { if (me().role === 'Developer') saveThemeLock({ theme: val }); else showToast('🔒 Theme is fixed by the Developer', 'info'); return; } { const th = THEMES.find(t => t.id === val); setPrefs(th && !th.light ? { theme: val, lastDark: val } : { theme: val }); render(); } return;
-      case 'toggle-theme': stop(); if (themeLock() && loggedIn()) { if (me().role === 'Developer') { const cur = THEMES.find(t => t.id === state.theme) || THEMES[0]; saveThemeLock({ theme: cur.light ? (prefsOf(me()).lastDark || 'dark') : 'light' }); } else showToast('🔒 Theme is fixed by the Developer', 'info'); return; } { const p = prefsOf(me()); const cur = THEMES.find(t => t.id === state.theme) || THEMES[0]; if (loggedIn()) setPrefs(cur.light ? { theme: p.lastDark || 'dark' } : { theme: 'light', lastDark: cur.id }); else { try { localStorage.setItem('ambika_theme', cur.light ? 'dark' : 'light'); } catch (er) {} applyPrefs(); } render(); } return;
+      case 'set-theme': stop(); if (window.taskooUi && window.taskooUi.theme()) { showToast('🔒 The look is set by the Admin in Theme Studio', 'info'); return; } if (themeLock()) { if (me().role === 'Developer') saveThemeLock({ theme: val }); else showToast('🔒 Theme is fixed by the Developer', 'info'); return; } { const th = THEMES.find(t => t.id === val); setPrefs(th && !th.light ? { theme: val, lastDark: val } : { theme: val }); render(); } return;
+      case 'toggle-theme': stop(); if (window.taskooUi && window.taskooUi.theme()) { showToast('🔒 The look is set by the Admin in Theme Studio', 'info'); return; } if (themeLock() && loggedIn()) { if (me().role === 'Developer') { const cur = THEMES.find(t => t.id === state.theme) || THEMES[0]; saveThemeLock({ theme: cur.light ? (prefsOf(me()).lastDark || 'dark') : 'light' }); } else showToast('🔒 Theme is fixed by the Developer', 'info'); return; } { const p = prefsOf(me()); const cur = THEMES.find(t => t.id === state.theme) || THEMES[0]; if (loggedIn()) setPrefs(cur.light ? { theme: p.lastDark || 'dark' } : { theme: 'light', lastDark: cur.id }); else { try { localStorage.setItem('ambika_theme', cur.light ? 'dark' : 'light'); } catch (er) {} applyPrefs(); } render(); } return;
       case 'set-font': stop(); setPrefs({ fontScale: Number(val) }); render(); return;
       case 'tk-alarm-open': {
         stop();

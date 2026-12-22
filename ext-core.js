@@ -811,7 +811,7 @@
     Object.keys(local.notified).forEach(k => { if (now - local.notified[k] > 30 * 86400000) delete local.notified[k]; });
     window.saveLocal();
     if (dirty) saveData();
-    if ((dirty || created) && ['tasks', 'myday', 'notifications'].includes(state.screen) && !document.querySelector('#modal-root .modal-box') && !isTyping()) render();
+    if ((dirty || created) && ['tasks', 'myday', 'notifications'].includes(state.screen) && !document.querySelector('#modal-root .modal-box') && !window.isTyping()) render();
     window.scheduleNativeReminders();
   }
   function isTyping() { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); }
