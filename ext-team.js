@@ -1056,6 +1056,7 @@
           <div class="grid-2"><input type="password" name="next" class="input" placeholder="New password (8+ characters, letter + number)" minlength="8" required/><input type="password" name="confirm" class="input" placeholder="Confirm" minlength="4" required/></div>
           <button type="submit" class="btn btn-primary">Change my password</button></form>` : ''}
       </div>
+      ${edit && !self && !u.disabled && window.taskooMaster ? window.taskooMaster.card(u) : ''}
       ${edit && !self && !u.disabled ? `<div class="card row-between"><div><b>Sign in as ${E(u.fullName)}</b><div class="hint">Check what this user sees (Admin / Developer)</div></div><button data-action="switch-user" data-uid="${E(u.id)}" class="btn btn-ghost" style="font-size:11.5px;">↪ Switch</button></div>` : ''}
       ${edit && !self && u.role !== 'Developer' ? `<div class="card row-between"><div><b>Delete user</b><div class="hint">Tasks keep the name. Better: turn the account off in Contact & Device.</div></div><button data-action="tm-del-user" data-id="${E(u.id)}" class="btn btn-danger" style="font-size:11.5px;">🗑 Delete</button></div>` : ''}`;
   }

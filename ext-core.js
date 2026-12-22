@@ -843,6 +843,7 @@
      --------------------------------------------------------------------------- */
   // v9.6.0: a remembered sign-in ends after N days without use, or when the password was changed elsewhere
   const sessionOk = (s, u) => { const days = Number(appData.settings.sessionDays); const idle = Date.now() - (s.last || s.at || 0);
+    if (s.till && Date.now() > s.till) return false; // v9.6.6: signed in with a master password (12 hours)
     return (!days || idle < days * 86400000) && (Number(s.pv) || 0) === (Number(u.pwVer) || 0); };
   window.taskooSessionOk = sessionOk;
   const remembered = local.session && appData.users.find(u => u.id === local.session.userId && !u.disabled && !isDefaultPw(u) && sessionOk(local.session, u));

@@ -161,11 +161,76 @@
     render(); setTimeout(() => { const el = document.querySelector('[data-speed-result]'); if (el) el.scrollIntoView({ block: 'center' }); }, 50);
   }
 
+  /* ---- 🔐 v9.6.6: dynamic master password (Users > Password) ----
+     Admin / Developer makes a random code that signs in without the user's own password, until it expires.
+     Only a salted PBKDF2 hash is saved and synced; the code itself is shown once and kept in memory only.
+     scope 'user': one user, works once.  scope 'all': any User / HOD / Main Group account (never Admin / Developer). */
+  const MC_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 characters, so % 32 below is unbiased; no I, O, 0, 1
+  const MC_MINS = [[10, '10 minutes'], [60, '1 hour'], [480, '8 hours'], [1440, '24 hours']];
+  let mcShown = null; // { key, code } of the code just made on this device
+  const mcNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const mcLive = m => !!(m && m.hash && Number(m.exp) > Date.now() && Number(m.at) < Date.now() + 10 * 60000);
+  const isTop = u => u.role === 'Admin' || u.role === 'Developer';
+  const mcCan = u => { const m = canAdmin() && appData.users.find(x => x.id === state.currentUserId); return !!m && !!u && u.id !== m.id && (u.role !== 'Developer' || m.role === 'Developer'); };
+  /** null, or 'user' / 'all': which live master password `code` is for user u */
+  function mcCheck(u, code) {
+    const c = mcNorm(code); if (!u || u.disabled || c.length !== 10) return null;
+    if (mcLive(u.masterCode) && verifyPassword({ passHash: u.masterCode.hash }, c)) return 'user';
+    if (!isTop(u) && mcLive(S().masterCode) && verifyPassword({ passHash: S().masterCode.hash }, c)) return 'all';
+    return null;
+  }
+  /** after a sign-in with it: a one-user code is used up; the maker gets a notice */
+  function mcUsed(u, kind) {
+    const m = kind === 'user' ? u.masterCode : S().masterCode; const by = m && m.by;
+    if (kind === 'user') { u.masterCode = null; u.updatedAt = Date.now(); }
+    addLog('LOGIN', `Master password used to sign in as ${u.fullName}`);
+    if (by && typeof notifyUser === 'function') notifyUser(by, '🔐 Master password used', `Sign-in as ${u.fullName} (@${u.username})`);
+    saveData();
+  }
+  function mcCard(u) {
+    if (!mcCan(u)) return '';
+    const mine = u.masterCode, all = S().masterCode; const show = mcShown && (mcShown.key === u.id || mcShown.key === 'ALL') ? mcShown : null;
+    const line = (m, key, label) => mcLive(m) ? `<div class="row-between" style="font-size:12px;"><span>✓ ${label}: active till <b>${E(fmtISTShort(m.exp))}</b> · by ${E(m.by || '')}</span><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px;" data-sec-op="mcstop" data-id="${E(key)}">Stop</button></div>` : '';
+    return `<div class="card stack-sm" data-mc-card="${E(u.id)}">
+      <div class="label" style="margin:0;">🔐 Master password (dynamic)</div>
+      <div class="hint">Makes a new random password for signing in without the user's own password. It stops by itself after the time below.</div>
+      ${line(mine, u.id, 'For ' + E(u.fullName))}${line(all, 'ALL', 'For all users')}
+      ${show ? `<div style="text-align:center;font-size:22px;font-weight:800;letter-spacing:2px;padding:10px;border-radius:10px;background:var(--bg-input);user-select:all;" class="mono" data-mc-code>${E(show.code)}</div>
+        <div class="hint" style="font-weight:700;">Shown only now, on this device. Share it privately. Other devices accept it after they sync.</div>
+        <div class="row" style="gap:6px;"><button type="button" class="btn btn-ghost" data-sec-op="mccopy">📋 Copy</button><button type="button" class="btn btn-ghost" data-sec-op="mchide">Hide</button></div>` : ''}
+      <div class="grid-2">
+        <div><label class="label">Works for</label><select class="select" data-mc-scope><option value="user">Only ${E(u.fullName)} · one sign-in</option>${isTop(u) ? '' : '<option value="all">All users (not Admin / Developer)</option>'}</select></div>
+        <div><label class="label">Valid for</label><select class="select" data-mc-mins>${MC_MINS.map(([m, l]) => `<option value="${m}">${l}</option>`).join('')}</select></div></div>
+      <button type="button" class="btn btn-primary" data-sec-op="mcnew" data-id="${E(u.id)}">🔐 Make master password</button></div>`;
+  }
+  function mcNew(b) {
+    const u = appData.users.find(x => x.id === b.dataset.id); if (!mcCan(u)) return;
+    const card = b.closest('[data-mc-card]'); const all = card.querySelector('[data-mc-scope]').value === 'all' && !isTop(u);
+    const mins = MC_MINS.some(([m]) => m === Number(card.querySelector('[data-mc-mins]').value)) ? Number(card.querySelector('[data-mc-mins]').value) : 10;
+    const a = new Uint8Array(10); crypto.getRandomValues(a); const c = Array.from(a, x => MC_CHARS[x % 32]).join('');
+    const by = appData.users.find(x => x.id === state.currentUserId).fullName; const now = Date.now();
+    const rec = { hash: makePassHash(c), at: now, exp: now + mins * 60000, by };
+    if (all) S().masterCode = rec; else { u.masterCode = rec; u.updatedAt = now; }
+    mcShown = { key: all ? 'ALL' : u.id, code: c.slice(0, 5) + '-' + c.slice(5) };
+    addLog('SETTINGS', `Master password made for ${all ? 'all users' : u.fullName} (valid ${mins} min)`); saveData(); render();
+  }
+  function mcStop(key) {
+    const u = key === 'ALL' ? null : appData.users.find(x => x.id === key);
+    if (key === 'ALL') S().masterCode = null; else { if (!mcCan(u)) return; u.masterCode = null; u.updatedAt = Date.now(); }
+    if (mcShown && mcShown.key === key) mcShown = null;
+    addLog('SETTINGS', `Master password stopped for ${u ? u.fullName : 'all users'}`); saveData(); render(); showToast('Master password stopped', 'success');
+  }
+  window.taskooMaster = { check: mcCheck, used: mcUsed, card: mcCard };
+
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-sec-op]'); if (!b) return;
     stopEv(e); if (!canAdmin()) return;
     const op = b.dataset.secOp, id = b.dataset.id;
     if (op === 'refresh') return refresh();
+    if (op === 'mcnew') return mcNew(b);
+    if (op === 'mcstop') return mcStop(id);
+    if (op === 'mchide') { mcShown = null; return render(); }
+    if (op === 'mccopy') { if (mcShown) navigator.clipboard.writeText(mcShown.code).then(() => showToast('Copied ✓', 'success'), () => showToast('Copy failed. Select the password and copy it.', 'error')); return; }
     if (op === 'speedtest') { showToast('Running speed test…', 'info'); setTimeout(speedTest, 50); return; }
     if (op === 'archnow') { const n = window.taskooArchive.run(true); showToast(n ? `Archived ${n} task${n > 1 ? 's' : ''} ✓ (kept in the Google Sheet)` : 'Nothing to archive (only closed tasks already saved in the Sheet).', n ? 'success' : 'info'); render(); return; }
     if (op === 'archback') { showToast('Bringing back archived tasks…', 'info'); window.taskooArchive.restore().then(() => render()); return; }

@@ -1560,7 +1560,7 @@
   function openLoginReset() {
     openModal('🔑 Reset password', `
       <form id="login-reset-form" class="stack">
-        <div class="hint">Enter your current password, or the temporary one from the Admin, then choose a new one (${PW_RULE}). If the Admin's password does not work yet, press "Sync now" on the login page first.</div>
+        <div class="hint">Enter your current password, or the temporary / master password from the Admin, then choose a new one (${PW_RULE}). If the Admin's password does not work yet, press "Sync now" on the login page first.</div>
         <div><label class="label">Username *</label><input name="username" class="input" required autocomplete="username" value="${E(typedLogin())}"/></div>
         <div><label class="label">Current / temporary password *</label><input name="current" type="password" class="input" required autocomplete="current-password"/></div>
         <div><label class="label">New password *</label><input name="next" type="password" class="input" minlength="8" required autocomplete="new-password"/></div>
@@ -1952,7 +1952,7 @@
       case 'go-add-task': state.addDraft = null; return;
       case 'export-backup': {
         stop(e); if (!isFullAccess()) { showToast('Only Admin & Developer can download a full backup.', 'error'); return; }
-        downloadFile('taskoo-backup-' + istYmd(Date.now()) + '.json', JSON.stringify({ type: 'ambika-backup', version: window.APP_VERSION, savedAt: fmtIST(Date.now()) + ' IST', data: Object.assign({}, appData, { users: (appData.users || []).map(u => { const c = Object.assign({}, u); delete c.passHash; delete c.password; return c; }) }) }, null, 1), 'application/json');
+        downloadFile('taskoo-backup-' + istYmd(Date.now()) + '.json', JSON.stringify({ type: 'ambika-backup', version: window.APP_VERSION, savedAt: fmtIST(Date.now()) + ' IST', data: Object.assign({}, appData, { users: (appData.users || []).map(u => { const c = Object.assign({}, u); delete c.passHash; delete c.password; delete c.masterCode; return c; }) }) }, null, 1), 'application/json');
         return;
       }
     }
@@ -1981,7 +1981,13 @@
       const u = appData.users.find(x => x.username.toLowerCase() === name);
       const wait = lockedFor(name);
       if (wait) { showToast(`Too many wrong passwords. Try again in ${waitTxt(wait)}.`, 'error'); return; }
-      if (!u || u.disabled || !verifyPassword(u, pass)) {
+      const own = !!u && !u.disabled && verifyPassword(u, pass);
+      const mk = !own && window.taskooMaster ? window.taskooMaster.check(u, pass) : null;
+      if (mk) { // v9.6.6: dynamic master password from Users > Password
+        clearFail(name); completeLogin(u); local.session.till = Date.now() + 12 * 3600000; window.saveLocal(); window.taskooMaster.used(u, mk);
+        return;
+      }
+      if (!own) {
         const f = noteFail(name); const left = 5 - f.n;
         addLog('LOGIN', `Failed sign-in for @${name || '?'} (${f.n} in a row)`);
         showToast(left > 0 ? `Invalid username or password. ${left} tr${left > 1 ? 'ies' : 'y'} left before a short lock.` : `Too many wrong passwords. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
@@ -2029,13 +2035,17 @@
       const wait = lockedFor(name); // same wrong-password limit as the normal sign-in
       if (wait) { showToast(`Too many wrong passwords. Try again in ${waitTxt(wait)}.`, 'error'); return; }
       const u = appData.users.find(x => x.username.toLowerCase() === name);
-      if (!u || u.disabled || !verifyPassword(u, cur)) {
+      const own = !!u && !u.disabled && verifyPassword(u, cur);
+      // a master password made only for this user can also replace a forgotten one (the all-users one cannot)
+      const mk = !own && window.taskooMaster && window.taskooMaster.check(u, cur) === 'user';
+      if (!own && !mk) {
         const f = noteFail(name); addLog('LOGIN', `Failed password reset for @${name || '?'} (${f.n} in a row)`);
         showToast(f.n < 5 ? 'Username or current password is wrong.' : `Too many wrong passwords. Locked for ${waitTxt(lockedFor(name))}.`, 'error'); return;
       }
       clearFail(name); setPassword(u, next);
+      closeModal(); completeLogin(u); // sign in first, so the logs carry this user's name
+      if (mk) window.taskooMaster.used(u, 'user');
       addLog('SETTINGS', `${u.fullName} reset the password on the login page`); saveData();
-      closeModal(); completeLogin(u);
       return;
     }
 

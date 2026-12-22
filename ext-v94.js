@@ -287,7 +287,7 @@
       if (window.isWeakPassword(pw)) return showToast('Choose a stronger password: ' + (window.TASKOO_PW_RULE || 'at least 8 characters, with a letter and a number') + '.', 'error');
       if (src.role === 'Developer' && !isDev()) return showToast('Only a Developer can copy a Developer.', 'error');
       const nu = JSON.parse(JSON.stringify(src));
-      ['avatar', 'email', 'pwName', 'pwVer', 'pwWeak', 'pwAt', 'disabled', 'lastLogin', 'lastSeen', 'mustChange'].forEach(k => delete nu[k]);
+      ['avatar', 'email', 'pwName', 'pwVer', 'pwWeak', 'pwAt', 'disabled', 'lastLogin', 'lastSeen', 'mustChange', 'masterCode'].forEach(k => delete nu[k]);
       Object.assign(nu, { id: 'U-' + Date.now(), username, fullName, passHash: hashPassword(username, pw), mobile: String(fd.get('mobile') || '').trim(), createdAt: Date.now(), updatedAt: Date.now() });
       appData.users.push(nu);
       addLog('SETTINGS', `Created user ${fullName} as a copy of ${src.fullName}`);
