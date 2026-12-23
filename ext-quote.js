@@ -516,7 +516,7 @@
       <div class="card row-between" style="gap:8px;">
         <button type="button" class="btn btn-ghost" data-action="rq-cancel" style="padding:6px 10px;">‹ ${ro || !dirty ? 'Back' : 'Cancel'}</button>
         <b style="font-size:14px;">🧾 ${d.id ? 'Rate Quote #' + E(d.no) : 'New Rate Quote'}</b>
-        ${noEdit ? '<span></span>' : `<span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost rq-clean" data-action="rq-new" style="padding:7px 12px;">＋ New</button>${ro ? '<button type="button" class="btn btn-primary" data-action="rq-edit" style="padding:7px 14px;">✏ Edit</button>' : '<button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">Save</button>'}</span>`}
+        ${noEdit ? '<span></span>' : `<span class="row" style="gap:6px;"><button type="button" class="btn btn-ghost rq-clean" data-action="rq-new" style="padding:7px 12px;">＋ New</button>${ro ? '<button type="button" class="btn btn-primary" data-action="rq-edit" style="padding:7px 14px;">✏ Edit</button>' : `<button type="button" class="btn btn-primary" data-action="rq-save" style="padding:7px 14px;">${d.id ? '✔ Update' : 'Save'}</button>`}</span>`}
       </div>
       <form id="rq-form" class="card rq-form" autocomplete="off" onsubmit="return false">
         <div class="rq-f"><label>Rate_quote_id<b>*</b></label><input class="input" value="${E(d.no)}" readonly tabindex="-1"/></div>
@@ -582,7 +582,7 @@
     if (fieldReq('SEGMENT') && !d.segment) { showToast(`Select the ${fieldLabel('SEGMENT', 'segment').toLowerCase()}.`, 'error'); return null; }
     if (fieldReq('GROUP') && !d.department) { showToast(`Select the ${fieldLabel('GROUP', 'department').toLowerCase()}.`, 'error'); return null; }
     const data = dataOf(d);
-    let q = d.id && appData.quotes.find(x => x.id === d.id);
+    let q = d.id && appData.quotes.find(x => x.id === d.id); const isNew = !q;
     if (q) {
       if (!canEdit(q)) { showToast('Only the creator, sales person or Admin can edit this quote.', 'error'); return null; }
       Object.assign(q, data, { updatedAt: now, updatedBy: u.fullName });
@@ -598,7 +598,7 @@
     state.quoteDraft = keep ? Object.assign(toDraft(q), { locked: true }) : null;
     window.saveData(); render();
     const ed = document.querySelector('.rq-edit'); if (ed) ed.classList.add('just-saved');
-    showToast(`✅ Rate Quote #${q.no} saved`, 'success');
+    if (keep) window.taskooSavedPopup({ kind: 'quote', id: q.id, code: '#' + q.no, isNew, rows: [['Purpose', q.purpose || '-'], ['Sales person', salesName(q) || '-'], ['Valid till', dmy(q.validDate) || '-']] });
     return q;
   }
 

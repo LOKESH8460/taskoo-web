@@ -1618,7 +1618,7 @@
               ${formDef.fields.map(renderField).join('')}
             </div>
             <div class="grid-3" style="padding-top:6px;">
-              <button type="submit" class="btn btn-emerald ${canEditNow ? '' : 'locked'}" ${canEditNow ? '' : 'disabled'}>${ICONS.save} Save</button>
+              <button type="submit" class="btn btn-emerald ${canEditNow ? '' : 'locked'}" ${canEditNow ? '' : 'disabled'}>${ICONS.save} Update</button>
               <button type="button" data-action="quick-print-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-ghost ${hasPerm('PRINT') ? '' : 'locked'}">${ICONS.print} Print</button>
               <button type="button" data-action="delete-task" data-id="${escapeHtml(t.TASK_ID)}" class="btn btn-danger ${hasPerm('DELETE') ? '' : 'locked'}">${ICONS.trash} Delete</button>
             </div>
@@ -2581,20 +2581,7 @@
         saveData();
         state.screen = 'tasks';
         render();
-        openModal('✅ Task Created Successfully', `<div class="stack-sm" style="text-align:center;padding:4px 0;">
-          <div style="font-size:34px;">🎉</div>
-          <div style="font-size:15px;font-weight:800;color:#10B981;">Your task has been successfully created!</div>
-          <div style="margin:6px auto;"><span class="badge badge-blue" style="font-size:15px;font-weight:800;padding:6px 14px;">🆔 ${escapeHtml(obj.TASK_)}</span></div>
-          <div class="card" style="text-align:left;padding:9px 11px;font-size:12px;background:var(--bg-input);">
-            <div><b>Title:</b> ${escapeHtml(obj.TASK || 'Untitled')}</div>
-            <div style="margin-top:3px;"><b>Assigned To:</b> ${escapeHtml(obj.ASSIGN_TO || '-')}</div>
-            <div style="margin-top:3px;"><b>Group:</b> ${escapeHtml(obj.GROUP || '-')}</div>
-          </div>
-          <div class="grid-2" style="gap:8px;margin-top:4px;">
-            <button type="button" class="btn btn-ghost" data-action="close-modal">Done</button>
-            <button type="button" class="btn btn-primary" data-action="open-task" data-id="${escapeHtml(obj.TASK_ID)}" onclick="closeModal()">Open Task ›</button>
-          </div>
-        </div>`);
+        window.taskooSavedPopup({ kind: 'task', id: obj.TASK_ID, code: obj.TASK_, isNew: true, rows: [['Title', obj.TASK || 'Untitled'], ['Assigned To', obj.ASSIGN_TO || '-'], ['Group', obj.GROUP || '-']] });
         return;
       }
 
@@ -2610,8 +2597,8 @@
         recordTimelineChange(t, oldTimeline, t.TIMELINE);
         addLog('EDITED', `Updated task ${t.TASK_} (${t.STATUS})`);
         saveData();
-        showToast(`Saved ${t.TASK_}!`, 'success');
         render();
+        window.taskooSavedPopup({ kind: 'task', id: t.TASK_ID, code: t.TASK_, isNew: false, rows: [['Title', t.TASK || 'Untitled'], ['Assigned To', t.ASSIGN_TO || '-'], ['Status', t.STATUS || '-']] });
         return;
       }
 

@@ -28,6 +28,18 @@
   .ti .t{font-size:10.5px;color:var(--text-muted);font-weight:600}
   .ti .h{font-size:12.5px;font-weight:800;margin-top:1px}
   .ti .s{font-size:11px;color:var(--text-muted);margin-top:2px;line-height:1.4}
+  .sv-pop{display:flex;flex-direction:column;gap:9px;text-align:center}
+  .sv-ok{width:54px;height:54px;border-radius:50%;margin:2px auto 0;background:#10B981;color:#fff;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;animation:svOk .45s cubic-bezier(.2,1.4,.4,1) both}
+  @keyframes svOk{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+  @media (prefers-reduced-motion:reduce){.sv-ok{animation:none}}
+  .sv-t{font-size:14.5px;font-weight:700}
+  .sv-info{text-align:left;padding:9px 11px;font-size:12px;background:var(--bg-input)}
+  .sv-info div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+  .sv-info span{color:var(--text-muted);white-space:nowrap}
+  .sv-info b{text-align:right;overflow-wrap:anywhere;min-width:0}
+  .sv-pop .sv-wa{background:#25D366;color:#fff;border:0;padding:12px;font-size:13.5px;font-weight:700}
+  .sv-pop .sv-wa2{background:transparent;color:var(--text);border:1px solid #25D366;padding:9px;font-size:12px}
+  .sv-q{font-size:12px;color:var(--text-muted);margin-top:2px}
   .hint{font-size:10px;color:var(--text-muted)}
   .ist-note{font-size:9.5px;color:var(--text-dim);font-weight:700;letter-spacing:.3px}
   .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--bg-input);border-radius:10px;padding:3px;border:1px solid var(--border)}
@@ -2631,5 +2643,49 @@
     if (state.screen !== 'myday') { state.screen = 'myday'; render(); return true; }
     return false;
   };
+  /* ---------------------------------------------------------------------------
+     v9.7.2: popup after a task / rate quote is saved: WhatsApp, Create new, View
+     --------------------------------------------------------------------------- */
+  let savedPop = null, savedBack = false; // savedBack: WhatsApp was opened from this popup, so its Close comes back here
+  window.taskooSavedPopup = function (o) {
+    savedPop = o; savedBack = false;
+    const quote = o.kind === 'quote'; const what = quote ? 'Rate Quote' : 'Task';
+    const wa = quote ? 'data-action="rq-share"' : `data-action="wa-send" data-id="${E(o.id)}"`;
+    openModal(`✅ ${what} ${o.isNew ? (quote ? 'Saved' : 'Created') : 'Updated'}`, `<div class="sv-pop" data-saved-pop>
+      <div class="sv-ok">✓</div>
+      <div class="sv-t">${what} <b>${E(o.code)}</b> ${o.isNew ? (quote ? 'saved' : 'created') : 'updated'} successfully</div>
+      <div class="card sv-info">${o.rows.map(([k, v]) => `<div><span>${E(k)}</span><b>${E(v)}</b></div>`).join('')}</div>
+      <button type="button" class="btn sv-wa" data-sv="wa" ${wa}>📤 Send on WhatsApp</button>
+      ${quote ? '<button type="button" class="btn sv-wa2" data-sv="wa" data-action="rq-pick" data-nodept>Pick contact / group in WhatsApp</button>' : ''}
+      <div class="sv-q">What next?</div>
+      <div class="grid-2" style="gap:8px;">
+        ${hasPerm('ADD') || quote ? `<button type="button" class="btn btn-ghost" data-sv="new">＋ Create New ${quote ? 'Quote' : 'Task'}</button>` : '<button type="button" class="btn btn-ghost" data-action="close-modal">Close</button>'}
+        <button type="button" class="btn btn-primary" data-sv="view">👁 View ${quote ? 'Quote' : 'Task'}</button>
+      </div></div>`);
+  };
+  /** run a normal screen action from outside the popup (it must stay in the page: the upload dialog may click it later) */
+  function svGo(data) {
+    let b = document.getElementById('sv-go'); if (b) b.remove();
+    b = document.createElement('button'); b.id = 'sv-go'; b.type = 'button'; b.hidden = true; Object.assign(b.dataset, data);
+    document.body.appendChild(b); b.click();
+  }
+  window.addEventListener('click', e => {
+    const t = e.target; if (!t || !t.closest || t.id === 'sv-go') return;
+    if (!t.closest('#modal-root')) { savedBack = false; return; }
+    const b = t.closest('[data-sv]');
+    if (b && savedPop) {
+      if (b.dataset.sv === 'wa') { savedBack = true; return; } // the WhatsApp action itself runs next
+      e.preventDefault(); e.stopImmediatePropagation();
+      const o = savedPop; const quote = o.kind === 'quote'; savedPop = null; savedBack = false; closeModal();
+      if (b.dataset.sv === 'new') svGo(quote ? { action: 'rq-new' } : { action: 'go-screen', screen: 'add-task' });
+      else if (!quote) svGo({ action: 'open-task', id: o.id });
+      else { const s = document.querySelector('.screen-scroll'); if (s) s.scrollTop = 0; }
+      return;
+    }
+    if (savedBack && savedPop && t.closest('[data-action="close-modal"]') && document.querySelector('#modal-root [data-wa-modal], #modal-root .rq-share')) {
+      const o = savedPop; savedBack = false;
+      setTimeout(() => { if (!document.querySelector('#modal-root .modal-box')) window.taskooSavedPopup(o); }, 0);
+    }
+  }, true);
   window.addEventListener('DOMContentLoaded', () => { if (window.IS_NATIVE) state.viewMode = 'apk'; });
 })();
